@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           collector
-version:        0.1.2.1
+version:        0.1.2.2
 description:    Please see the README on GitHub at <https://github.com/hugdro/collector#readme>
 homepage:       https://github.com/hugdro/collector#readme
 bug-reports:    https://github.com/hugdro/collector/issues
@@ -20,6 +20,8 @@ extra-source-files:
     CHANGELOG.md
     ci/integrate_01.hs
     ci/integrate_02a.hs
+    ci/integrate_02b.hs
+    Support/001_chat_core.sql
     examples/config.yaml
 
 source-repository head
@@ -29,12 +31,15 @@ source-repository head
 library
   exposed-modules:
       Collector.Core.Config
+      Collector.Core.Hash
+      Collector.Core.Model
       Collector.Core.Provider
       Collector.Core.Types
       Collector.Infra.Browser.CdpClient
       Collector.Infra.Browser.Endpoint
       Collector.Infra.Browser.Launcher
       Collector.Infra.Browser.TabSession
+      Collector.Infra.Store.SchemaSpec
       Collector.Orchestration.DaemonLoop
       Collector.Test.FixtureServer
       Collector.Vendors.Probe.Driver
@@ -42,6 +47,7 @@ library
       Commands.Daemon
       Commands.Help
       Commands.Qualify
+      Commands.QualifySchema
       Commands.SyncOnce
       Commands.Version
       DB.Connect
@@ -172,6 +178,7 @@ test-suite collector-test
   other-modules:
       Wd01
       Wd02a
+      Wd02b
       Paths_collector
   hs-source-dirs:
       test

@@ -53,12 +53,20 @@ data QualifyCdpCliOpts = QualifyCdpCliOpts {
   }
   deriving stock (Show)
 
+data QualifySchemaCliOpts = QualifySchemaCliOpts {
+    sqlFileQSO :: FilePath
+  , applyDdlQSO :: Bool
+  , offlineOnlyQSO :: Bool
+  }
+  deriving stock (Show)
+
 data Command =
   HelpCmd
   | VersionCmd
   | DaemonCmd DaemonCliOpts
   | SyncOnceCmd SyncOnceCliOpts
   | QualifyCdpCmd QualifyCdpCliOpts
+  | QualifySchemaCmd QualifySchemaCliOpts
   deriving stock (Show)
 
 {- HERE: Additional structures for holding new command parameters:
@@ -131,6 +139,7 @@ commandDefs =
       , ("daemon", daemonOptsP, "Run the periodic Chromium CDP interrogation daemon.")
       , ("sync-once", syncOnceOptsP, "Execute a single Chromium CDP interrogation pass.")
       , ("qualify-cdp", qualifyCdpOptsP, "Qualify live Chromium CDP interrogation against an embedded SPA fixture.")
+      , ("qualify-schema", qualifySchemaOptsP, "Verify Support/001_chat_core.sql and live PostgreSQL chat.* catalog.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -174,3 +183,11 @@ qualifyCdpOptsP =
       <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
       <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
       <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))
+
+qualifySchemaOptsP :: Parser Command
+qualifySchemaOptsP =
+  fmap QualifySchemaCmd $
+    QualifySchemaCliOpts
+      <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to the COL-WD02-B PostgreSQL DDL script.")
+      <*> switch (long "apply" <> help "Execute the DDL script idempotently on PostgreSQL before inspecting pg_catalog.")
+      <*> switch (long "offline" <> help "Verify only the offline SQL DDL contract without connecting to PostgreSQL.")

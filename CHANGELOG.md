@@ -8,6 +8,9 @@ and this project adheres to the
 
 ## Unreleased
 
+## 0.1.2.2 - 2026-12-26
+- COL-WD02-B: Unified multi-vendor PostgreSQL chat schema (Support/001_chat_core.sql), non-alternating ordered message & block domain model, canonical 32-byte SHA-256 content hashing, static DDL contract verifier, and live PostgreSQL catalog qualification gate (qualify-schema).
+
 ## 0.1.2.1 - 2026-12-26
 - COL-WD02-A: Split Host_A/Host_B execution for collector and Chromium (routable multi-interface FixtureServer, outbound callback IP discovery, preflight /healthz diagnostics, DNS-rebinding IP resolution, remote webSocketDebuggerUrl rewriting, and --cdp-host / --fixture-* CLI & YAML options).
 

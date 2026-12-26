@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD02-A — Split Host_A / Host_B collector & Chromium execution (0.1.2.1).**
+**Development increment: COL-WD02-B — Unified multi-vendor chat SQL schema definition (0.1.2.2).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -21,4 +21,10 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml daemon
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md) and [docs/COL-WD02A.md](docs/COL-WD02A.md) for architecture, split Host_A/Host_B qualification (`--cdp-host`, `--fixture-host`, `--fixture-port`), and validation details.
+4. Apply and qualify the unified PostgreSQL `chat` schema (`Support/001_chat_core.sql`):
+   ```bash
+   stack exec -- collector qualify-schema --offline
+   stack exec -- collector -c examples/config.yaml qualify-schema --apply
+   ```
+
+See [docs/COL-WD01.md](docs/COL-WD01.md), [docs/COL-WD02A.md](docs/COL-WD02A.md), and [docs/COL-WD02B.md](docs/COL-WD02B.md) for architecture and validation details.
