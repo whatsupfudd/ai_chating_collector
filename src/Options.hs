@@ -150,6 +150,10 @@ mergeOptions cli file env = do
     mconf bo.commandTimeoutMs $ \nVal s -> s { Cfg.commandTimeoutMsBC = nVal }
     mconf bo.navigationWaitMs $ \nVal s -> s { Cfg.navigationWaitMsBC = nVal }
     mconf bo.maxNetworkBufferMb $ \nVal s -> s { Cfg.maxNetworkBufferMbBC = nVal }
+    mconf bo.rewriteWsEndpoint $ \nVal s -> s { Cfg.rewriteWsEndpointBC = Just nVal }
+    mconf bo.fixtureBindHost $ \nVal s -> s { Cfg.fixtureBindHostBC = Just nVal }
+    mconf bo.fixtureHost $ \nVal s -> s { Cfg.fixtureHostBC = Just nVal }
+    mconf bo.fixturePort $ \nVal s -> s { Cfg.fixturePortBC = Just nVal }
     pure $ Right ()
 
   parseDaemon :: Fo.DaemonOpts -> DaemonOptIOSt
@@ -172,6 +176,7 @@ mergeOptions cli file env = do
           , Cfg.ptcLabel = fromMaybe tid pto.label
           , Cfg.ptcVendor = vend
           , Cfg.ptcUrl = pto.url
+          , Cfg.ptcCdpHost = pto.cdpHost
           , Cfg.ptcCdpPort = pto.cdpPort
           , Cfg.ptcWirePattern = pto.wirePattern
           , Cfg.ptcDomSelector = fromMaybe "main, #rcnt, body" pto.domSelector

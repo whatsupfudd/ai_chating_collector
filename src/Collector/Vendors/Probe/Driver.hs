@@ -7,7 +7,7 @@ module Collector.Vendors.Probe.Driver
   , computeContentSha256
   ) where
 
-import Collector.Core.Config (BrowserConfig (..), withTargetPort)
+import Collector.Core.Config (BrowserConfig (..), withTargetEndpoint)
 import Collector.Core.Provider (VendorDriver (..))
 import Collector.Core.Types
   ( AccountTarget (..)
@@ -62,7 +62,7 @@ driverForVendor = probeDriver
 
 interrogateWithCdp :: BrowserConfig -> AccountTarget -> IO (Either SyncError InterrogationBundle)
 interrogateWithCdp baseCfg tgt = do
-  let cfg = withTargetPort baseCfg tgt
+  let cfg = withTargetEndpoint baseCfg tgt
       urlMatcher = buildWireMatcher tgt.targetWirePattern
   startedAt <- getCurrentTime
   eiResult <-

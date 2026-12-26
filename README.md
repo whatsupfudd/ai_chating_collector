@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD01 — Chromium CDP interrogation engine and developer daemon (0.1.0.1).**
+**Development increment: COL-WD02-A — Split Host_A / Host_B collector & Chromium execution (0.1.2.1).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -21,4 +21,4 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml daemon
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md) for architecture and validation details.
+See [docs/COL-WD01.md](docs/COL-WD01.md) and [docs/COL-WD02A.md](docs/COL-WD02A.md) for architecture, split Host_A/Host_B qualification (`--cdp-host`, `--fixture-host`, `--fixture-port`), and validation details.

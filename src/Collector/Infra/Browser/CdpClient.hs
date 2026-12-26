@@ -20,6 +20,12 @@ module Collector.Infra.Browser.CdpClient
 
 import Collector.Core.Config (BrowserConfig (..))
 import Collector.Core.Types (CdpError (..))
+import Collector.Infra.Browser.Endpoint
+  ( formatUrlHost
+  , resolveCdpDialHost
+  , rewriteWsDebuggerUrl
+  , stripIpv6Brackets
+  )
 import Control.Concurrent.Async (withAsync)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.STM
@@ -137,84 +143,114 @@ mkCdpHttpManager timeoutMs =
       { managerResponseTimeout = responseTimeoutMicro (max 2000 timeoutMs * 1000)
       }
 
-cdpBaseHttpUrl :: BrowserConfig -> String
-cdpBaseHttpUrl cfg =
-  "http://" <> T.unpack cfg.cdpHostBC <> ":" <> show cfg.cdpPortBC
+cdpDialBaseUrl :: BrowserConfig -> IO (Either CdpError (Text, String))
+cdpDialBaseUrl cfg = do
+  eiDialHost <- resolveCdpDialHost cfg.cdpHostBC cfg.cdpPortBC
+  pure $
+    fmap
+      (\dialHost -> (dialHost, "http://" <> T.unpack (formatUrlHost dialHost) <> ":" <> show cfg.cdpPortBC))
+      eiDialHost
+
+normalizeVersionInfo :: BrowserConfig -> Text -> BrowserVersionInfo -> BrowserVersionInfo
+normalizeVersionInfo cfg dialHost info =
+  info {wsDebuggerUrlBV = fmap (rewriteWsDebuggerUrl cfg dialHost) info.wsDebuggerUrlBV}
+
+normalizeTargetInfo :: BrowserConfig -> Text -> CdpTargetInfo -> CdpTargetInfo
+normalizeTargetInfo cfg dialHost tgt =
+  tgt {wsUrlTI = fmap (rewriteWsDebuggerUrl cfg dialHost) tgt.wsUrlTI}
 
 getBrowserVersion :: BrowserConfig -> IO (Either CdpError BrowserVersionInfo)
 getBrowserVersion cfg = do
-  mgr <- mkCdpHttpManager (min 5000 cfg.commandTimeoutMsBC)
-  let url = cdpBaseHttpUrl cfg <> "/json/version"
-  eiResp <- Cexc.try $ do
-    req <- parseRequest url
-    httpLbs req mgr
-  case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
-    Left ex ->
-      pure . Left . CdpHttpError $
-        "Cannot reach Chromium CDP at "
-          <> T.pack url
-          <> " ("
-          <> T.pack (show ex)
-          <> "). Launch Chromium with --remote-debugging-port="
-          <> T.pack (show cfg.cdpPortBC)
-          <> " or enable autoLaunch."
-    Right resp ->
-      let code = statusCode (responseStatus resp)
-       in if code < 200 || code >= 300
-            then pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " from " <> T.pack url
-            else case eitherDecode (responseBody resp) of
-              Left err -> pure . Left . CdpUnexpectedPayload $ T.pack err
-              Right info -> pure $ Right info
+  eiBase <- cdpDialBaseUrl cfg
+  case eiBase of
+    Left err -> pure $ Left err
+    Right (dialHost, baseUrl) -> do
+      mgr <- mkCdpHttpManager (min 5000 cfg.commandTimeoutMsBC)
+      let url = baseUrl <> "/json/version"
+      eiResp <- Cexc.try $ do
+        req <- parseRequest url
+        httpLbs req mgr
+      case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
+        Left ex ->
+          pure . Left . CdpHttpError $
+            "Cannot reach Chromium CDP at "
+              <> cfg.cdpHostBC
+              <> ":"
+              <> T.pack (show cfg.cdpPortBC)
+              <> " ("
+              <> T.pack (show ex)
+              <> "). Launch Chromium with --remote-debugging-port="
+              <> T.pack (show cfg.cdpPortBC)
+              <> " or enable autoLaunch."
+        Right resp ->
+          let code = statusCode (responseStatus resp)
+           in if code < 200 || code >= 300
+                then pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " from " <> T.pack url
+                else case eitherDecode (responseBody resp) of
+                  Left err -> pure . Left . CdpUnexpectedPayload $ T.pack err
+                  Right info -> pure . Right $ normalizeVersionInfo cfg dialHost info
 
 listTargets :: BrowserConfig -> IO (Either CdpError [CdpTargetInfo])
 listTargets cfg = do
-  mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
-  let url = cdpBaseHttpUrl cfg <> "/json/list"
-  eiResp <- Cexc.try $ do
-    req <- parseRequest url
-    httpLbs req mgr
-  case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
-    Left ex -> pure . Left . CdpHttpError $ T.pack (show ex)
-    Right resp ->
-      case eitherDecode (responseBody resp) of
-        Left err -> pure . Left . CdpUnexpectedPayload $ T.pack err
-        Right targets -> pure $ Right targets
+  eiBase <- cdpDialBaseUrl cfg
+  case eiBase of
+    Left err -> pure $ Left err
+    Right (dialHost, baseUrl) -> do
+      mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
+      let url = baseUrl <> "/json/list"
+      eiResp <- Cexc.try $ do
+        req <- parseRequest url
+        httpLbs req mgr
+      case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
+        Left ex -> pure . Left . CdpHttpError $ T.pack (show ex)
+        Right resp ->
+          case eitherDecode (responseBody resp) of
+            Left err -> pure . Left . CdpUnexpectedPayload $ T.pack err
+            Right targets -> pure . Right $ map (normalizeTargetInfo cfg dialHost) targets
 
 openTargetTab :: BrowserConfig -> Text -> IO (Either CdpError CdpTargetInfo)
 openTargetTab cfg initialUrl = do
-  mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
-  let url = cdpBaseHttpUrl cfg <> "/json/new?" <> T.unpack initialUrl
-  eiPut <- Cexc.try $ do
-    baseReq <- parseRequest url
-    let putReq = baseReq {method = "PUT"}
-    resp <- httpLbs putReq mgr
-    if statusCode (responseStatus resp) == 405
-      then httpLbs baseReq mgr
-      else pure resp
-  case (eiPut :: Either Cexc.SomeException (Response BL.ByteString)) of
-    Left ex -> pure . Left . CdpHttpError $ "Failed to open new CDP tab: " <> T.pack (show ex)
-    Right resp ->
-      let code = statusCode (responseStatus resp)
-       in if code < 200 || code >= 300
-            then pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " opening CDP tab"
-            else case eitherDecode (responseBody resp) of
-              Left err -> pure . Left . CdpUnexpectedPayload $ "Invalid /json/new payload: " <> T.pack err
-              Right target -> pure $ Right target
+  eiBase <- cdpDialBaseUrl cfg
+  case eiBase of
+    Left err -> pure $ Left err
+    Right (dialHost, baseUrl) -> do
+      mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
+      let url = baseUrl <> "/json/new?" <> T.unpack initialUrl
+      eiPut <- Cexc.try $ do
+        baseReq <- parseRequest url
+        let putReq = baseReq {method = "PUT"}
+        resp <- httpLbs putReq mgr
+        if statusCode (responseStatus resp) == 405
+          then httpLbs baseReq mgr
+          else pure resp
+      case (eiPut :: Either Cexc.SomeException (Response BL.ByteString)) of
+        Left ex -> pure . Left . CdpHttpError $ "Failed to open new CDP tab: " <> T.pack (show ex)
+        Right resp ->
+          let code = statusCode (responseStatus resp)
+           in if code < 200 || code >= 300
+                then pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " opening CDP tab"
+                else case eitherDecode (responseBody resp) of
+                  Left err -> pure . Left . CdpUnexpectedPayload $ "Invalid /json/new payload: " <> T.pack err
+                  Right target -> pure . Right $ normalizeTargetInfo cfg dialHost target
 
 closeTargetTab :: BrowserConfig -> Text -> IO (Either CdpError ())
 closeTargetTab cfg targetId = do
-  mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
-  let url = cdpBaseHttpUrl cfg <> "/json/close/" <> T.unpack targetId
-  eiResp <- Cexc.try $ do
-    req <- parseRequest url
-    httpLbs req mgr
-  case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
-    Left ex -> pure . Left . CdpHttpError $ "Failed closing CDP tab " <> targetId <> ": " <> T.pack (show ex)
-    Right resp ->
-      let code = statusCode (responseStatus resp)
-       in if code >= 200 && code < 300 || code == 404
-            then pure $ Right ()
-            else pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " closing tab " <> targetId
+  eiBase <- cdpDialBaseUrl cfg
+  case eiBase of
+    Left err -> pure $ Left err
+    Right (_, baseUrl) -> do
+      mgr <- mkCdpHttpManager cfg.commandTimeoutMsBC
+      let url = baseUrl <> "/json/close/" <> T.unpack targetId
+      eiResp <- Cexc.try $ do
+        req <- parseRequest url
+        httpLbs req mgr
+      case (eiResp :: Either Cexc.SomeException (Response BL.ByteString)) of
+        Left ex -> pure . Left . CdpHttpError $ "Failed closing CDP tab " <> targetId <> ": " <> T.pack (show ex)
+        Right resp ->
+          let code = statusCode (responseStatus resp)
+           in if code >= 200 && code < 300 || code == 404
+                then pure $ Right ()
+                else pure . Left . CdpHttpError $ "HTTP " <> T.pack (show code) <> " closing tab " <> targetId
 
 parseWsEndpoint :: Text -> Either CdpError (String, Int, String)
 parseWsEndpoint rawWsUrl =
@@ -224,7 +260,8 @@ parseWsEndpoint rawWsUrl =
       case uriAuthority uri of
         Nothing -> Left (CdpInvalidWsUrl rawWsUrl)
         Just auth ->
-          let host = if null (uriRegName auth) then "127.0.0.1" else uriRegName auth
+          let cleanReg = T.unpack (stripIpv6Brackets (T.pack (uriRegName auth)))
+              host = if null cleanReg then "127.0.0.1" else cleanReg
               eiPort =
                 case uriPort auth of
                   "" -> Right 80

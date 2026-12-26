@@ -19,7 +19,8 @@ daemonCmd cliOpts rtOpts = do
   let baseBrowser = rtOpts.browserConf
       browserCfg =
         baseBrowser
-          { cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortDCO
+          { cdpHostBC = maybe baseBrowser.cdpHostBC id cliOpts.cdpHostDCO
+          , cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortDCO
           , autoLaunchBC = baseBrowser.autoLaunchBC || cliOpts.autoLaunchDCO
           }
       baseDaemon = rtOpts.daemonConf

@@ -22,7 +22,8 @@ syncOnceCmd cliOpts rtOpts = do
   let baseBrowser = rtOpts.browserConf
       browserCfg =
         baseBrowser
-          { cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortSCO
+          { cdpHostBC = maybe baseBrowser.cdpHostBC id cliOpts.cdpHostSCO
+          , cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortSCO
           , autoLaunchBC = baseBrowser.autoLaunchBC || cliOpts.autoLaunchSCO
           }
       targets =
@@ -33,6 +34,7 @@ syncOnceCmd cliOpts rtOpts = do
                 , targetLabel = "CLI Ad-Hoc Target"
                 , targetVendor = ProbeVendor
                 , targetUrl = adHocUrl
+                , targetCdpHost = cliOpts.cdpHostSCO
                 , targetCdpPort = cliOpts.cdpPortSCO
                 , targetWirePattern = cliOpts.wirePatternSCO
                 , targetDomSelector = fromMaybe "main, #rcnt, body" cliOpts.domSelectorSCO

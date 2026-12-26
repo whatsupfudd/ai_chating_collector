@@ -13,9 +13,10 @@ import Collector.Core.Types
   , VendorId (..)
   , renderCdpError
   )
-import Collector.Infra.Browser.CdpClient (CdpTargetInfo (..), listTargets)
+import Collector.Infra.Browser.CdpClient (CdpTargetInfo (..), evalJsText, listTargets)
+import Collector.Infra.Browser.Endpoint (planFixtureEndpoint)
 import Collector.Infra.Browser.Launcher (withManagedBrowser)
-import Collector.Infra.Browser.TabSession (ensureAnchorTab)
+import Collector.Infra.Browser.TabSession (ensureAnchorTab, navigateAndSettle, withEphemeralTab)
 import Collector.Orchestration.DaemonLoop
   ( CycleSummary (..)
   , TargetOutcome (..)
@@ -23,8 +24,13 @@ import Collector.Orchestration.DaemonLoop
   , runDaemonLoop
   , runSingleCycle
   )
-import Collector.Test.FixtureServer (expectedFixtureConversationId, withFixtureServer)
+import Collector.Test.FixtureServer
+  ( FixtureEndpoint (..)
+  , expectedFixtureConversationId
+  , withFixtureServerPlan
+  )
 import Collector.Vendors.Probe.Driver (driverForVendor)
+import Control.Applicative ((<|>))
 import Data.List (nub)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -37,34 +43,52 @@ qualifyCdpCmd cliOpts rtOpts = do
   let baseBrowser = rtOpts.browserConf
       browserCfg =
         baseBrowser
-          { cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortQCO
+          { cdpHostBC = maybe baseBrowser.cdpHostBC id cliOpts.cdpHostQCO
+          , cdpPortBC = maybe baseBrowser.cdpPortBC id cliOpts.cdpPortQCO
           , autoLaunchBC = baseBrowser.autoLaunchBC || cliOpts.autoLaunchQCO
           , navigationWaitMsBC = min 1200 baseBrowser.navigationWaitMsBC
+          , fixtureHostBC = cliOpts.fixtureHostQCO <|> baseBrowser.fixtureHostBC
+          , fixtureBindHostBC = cliOpts.fixtureBindQCO <|> baseBrowser.fixtureBindHostBC
+          , fixturePortBC = cliOpts.fixturePortQCO <|> baseBrowser.fixturePortBC
           }
       cycleCount = max 1 cliOpts.cyclesQCO
 
-  putStrLn $
-    "@[qualify-cdp] starting COL-WD01 live qualification (cdp="
-      <> T.unpack browserCfg.cdpHostBC
-      <> ":"
-      <> show browserCfg.cdpPortBC
-      <> ", cycles="
-      <> show cycleCount
-      <> ")..."
+  eiPlan <- planFixtureEndpoint browserCfg
+  plan <-
+    case eiPlan of
+      Left planErr -> failQualify planErr
+      Right p -> pure p
 
-  withFixtureServer $ \fixturePort ->
+  withFixtureServerPlan plan $ \fe -> do
+    putStrLn $
+      "@[qualify-cdp] starting live qualification (cdp="
+        <> T.unpack browserCfg.cdpHostBC
+        <> ":"
+        <> show browserCfg.cdpPortBC
+        <> ", fixtureBind="
+        <> T.unpack fe.feBindHost
+        <> ":"
+        <> show fe.fePort
+        <> ", callbackUrl="
+        <> T.unpack fe.feBaseUrl
+        <> ", cycles="
+        <> show cycleCount
+        <> ")..."
+
     withManagedBrowser browserCfg $ do
       eiAnchor <- ensureAnchorTab browserCfg
       case eiAnchor of
         Left err -> failQualify ("Failed ensuring anchor tab: " <> renderCdpError err)
         Right () -> do
+          verifyFixtureReachable browserCfg fe
           baselinePages <- countPageTargets browserCfg
           let chatTarget =
                 AccountTarget
                   { targetId = "wd01-spa-fixture"
-                  , targetLabel = "COL-WD01 Embedded SPA Chat Fixture"
+                  , targetLabel = "Embedded SPA Chat Fixture"
                   , targetVendor = ProbeVendor
-                  , targetUrl = "http://127.0.0.1:" <> T.pack (show fixturePort) <> "/chat"
+                  , targetUrl = fe.feBaseUrl <> "/chat"
+                  , targetCdpHost = Nothing
                   , targetCdpPort = Nothing
                   , targetWirePattern = Just "/api/"
                   , targetDomSelector = "#chat-root"
@@ -72,9 +96,10 @@ qualifyCdpCmd cliOpts rtOpts = do
               authWallTarget =
                 AccountTarget
                   { targetId = "wd01-auth-wall"
-                  , targetLabel = "COL-WD01 Simulated Turnstile Wall"
+                  , targetLabel = "Simulated Turnstile Wall"
                   , targetVendor = OpenAiChatGpt
-                  , targetUrl = "http://127.0.0.1:" <> T.pack (show fixturePort) <> "/auth-wall"
+                  , targetUrl = fe.feBaseUrl <> "/auth-wall"
+                  , targetCdpHost = Nothing
                   , targetCdpPort = Nothing
                   , targetWirePattern = Just "/api/"
                   , targetDomSelector = "body"
@@ -121,7 +146,7 @@ qualifyCdpCmd cliOpts rtOpts = do
                 )
             else
               putStrLn $
-                "@[qualify-cdp] QUALIFICATION PASSED (COL-WD01): "
+                "@[qualify-cdp] QUALIFICATION PASSED (COL-WD02-A): "
                   <> show cycleCount
                   <> " SPA cycle(s) + auth-wall check verified, 2/2 wire JSON payloads captured per cycle, page targets steady at "
                   <> show finalPages
@@ -158,6 +183,50 @@ validateChatCycle cs =
       pure rep.reportContentSha256
     other ->
       failQualify ("Unexpected cycle outcomes: " <> T.pack (show other))
+
+verifyFixtureReachable :: BrowserConfig -> FixtureEndpoint -> IO ()
+verifyFixtureReachable cfg fe = do
+  let healthUrl = fe.feBaseUrl <> "/healthz"
+  eiProbe <-
+    withEphemeralTab cfg $ \_ sess -> do
+      eiNav <- navigateAndSettle sess cfg healthUrl
+      case eiNav of
+        Left err -> pure $ Left err
+        Right () -> evalJsText sess cfg.commandTimeoutMsBC "String(document.body && document.body.innerText || '')"
+  case eiProbe of
+    Right bodyTxt
+      | "ok" `T.isInfixOf` bodyTxt -> pure ()
+      | otherwise ->
+          failQualify
+            ( "Chromium reached "
+                <> healthUrl
+                <> " but received unexpected payload: "
+                <> bodyTxt
+            )
+    Left err ->
+      failQualify (renderSplitHostDiagnostic cfg fe healthUrl (renderCdpError err))
+
+renderSplitHostDiagnostic :: BrowserConfig -> FixtureEndpoint -> Text -> Text -> Text
+renderSplitHostDiagnostic cfg fe healthUrl rawErr =
+  T.intercalate
+    "\n  "
+    [ "Chromium at "
+        <> cfg.cdpHostBC
+        <> ":"
+        <> T.pack (show cfg.cdpPortBC)
+        <> " could not reach Host_A fixture server at "
+        <> healthUrl
+        <> " ("
+        <> rawErr
+        <> ")."
+    , "Host_A / Host_B remediation options:"
+    , "1. Direct LAN/VPN between Host_A and Host_B: pass --cdp-host <HOST_B> (or browser.cdpHost in config.yaml) so Host_A advertises its routable IP, and open/pin --fixture-port <PORT> if Host_A runs a firewall (or override --fixture-host <HOST_A_IP>)."
+    , "2. SSH tunnel (where Chromium on Host_B sees 127.0.0.1): pin --fixture-port 18885 (or browser.fixturePort: 18885) and add reverse forwarding '-R 18885:127.0.0.1:18885' to your ssh command (currently bound on "
+        <> fe.feBindHost
+        <> ":"
+        <> T.pack (show fe.fePort)
+        <> ")."
+    ]
 
 failQualify :: Text -> IO a
 failQualify msg = do

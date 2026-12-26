@@ -23,6 +23,7 @@ server:
   port: 8885
 
 browser:
+  # Set cdpHost to Host_B's IP/hostname when Chromium runs on a separate machine:
   cdpHost: "127.0.0.1"
   cdpPort: 9222
   binary: "chromium"
@@ -32,6 +33,11 @@ browser:
   commandTimeoutMs: 30000
   navigationWaitMs: 2500
   maxNetworkBufferMb: 64
+  # Optional Host_A / Host_B overrides (auto-detected when omitted):
+  # rewriteWsEndpoint: true
+  # fixtureBindHost: "0.0.0.0"
+  # fixtureHost: "192.168.1.10"
+  # fixturePort: 18885
 
 daemon:
   pollIntervalSec: 300
@@ -42,5 +48,8 @@ daemon:
       label: "Google Search AI Mode (Dev)"
       vendor: "google-aimode"
       url: "https://www.google.com/ai"
+      # Optional per-target Chromium Host_B override:
+      # cdpHost: "192.168.1.20"
+      # cdpPort: 9222
       wirePattern: "/async/folif|/async/folwr|udm=50"
       domSelector: "#rcnt, main"

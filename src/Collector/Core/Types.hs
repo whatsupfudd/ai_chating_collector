@@ -85,6 +85,7 @@ data AccountTarget = AccountTarget
   , targetLabel :: Text
   , targetVendor :: VendorId
   , targetUrl :: Text
+  , targetCdpHost :: Maybe Text
   , targetCdpPort :: Maybe Int
   , targetWirePattern :: Maybe Text
   , targetDomSelector :: Text

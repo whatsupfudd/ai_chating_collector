@@ -14,6 +14,7 @@ import System.Exit (ExitCode)
 
 import Collector.Core.Config (BrowserConfig (..))
 import Collector.Infra.Browser.CdpClient (BrowserVersionInfo (..), getBrowserVersion)
+import Collector.Infra.Browser.Endpoint (isLoopbackHost)
 
 
 -- | Attach to an already-running developer Chromium instance on cdpHost:cdpPort.
@@ -34,6 +35,14 @@ withManagedBrowser cfg action = do
       action
     Left _
       | not cfg.autoLaunchBC -> action
+      | not (isLoopbackHost cfg.cdpHostBC) -> do
+          putStrLn $
+            "@[Browser] remote CDP host configured ("
+              <> T.unpack cfg.cdpHostBC
+              <> ":"
+              <> show cfg.cdpPortBC
+              <> ") is unreachable; skipping local Chromium auto-launch on Host_A."
+          action
       | otherwise -> do
           putStrLn $
             "@[Browser] no listener on port "

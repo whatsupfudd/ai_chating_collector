@@ -9,6 +9,7 @@ module Collector.Core.Config
   , defaultBrowserConf
   , defaultDaemonConf
   , toAccountTarget
+  , withTargetEndpoint
   , withTargetPort
   ) where
 
@@ -23,6 +24,7 @@ data ProbeTargetConfig = ProbeTargetConfig
   , ptcLabel :: Text
   , ptcVendor :: VendorId
   , ptcUrl :: Text
+  , ptcCdpHost :: Maybe Text
   , ptcCdpPort :: Maybe Int
   , ptcWirePattern :: Maybe Text
   , ptcDomSelector :: Text
@@ -40,6 +42,10 @@ data BrowserConfig = BrowserConfig
   , commandTimeoutMsBC :: Int
   , navigationWaitMsBC :: Int
   , maxNetworkBufferMbBC :: Int
+  , rewriteWsEndpointBC :: Maybe Bool
+  , fixtureBindHostBC :: Maybe Text
+  , fixtureHostBC :: Maybe Text
+  , fixturePortBC :: Maybe Int
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
@@ -66,6 +72,10 @@ defaultBrowserConf homeDir =
     , commandTimeoutMsBC = 30000
     , navigationWaitMsBC = 2500
     , maxNetworkBufferMbBC = 64
+    , rewriteWsEndpointBC = Nothing
+    , fixtureBindHostBC = Nothing
+    , fixtureHostBC = Nothing
+    , fixturePortBC = Nothing
     }
 
 defaultDaemonConf :: DaemonConfig
@@ -85,13 +95,21 @@ toAccountTarget ptc =
     , targetLabel = ptc.ptcLabel
     , targetVendor = ptc.ptcVendor
     , targetUrl = ptc.ptcUrl
+    , targetCdpHost = ptc.ptcCdpHost
     , targetCdpPort = ptc.ptcCdpPort
     , targetWirePattern = ptc.ptcWirePattern
     , targetDomSelector = ptc.ptcDomSelector
     }
 
+withTargetEndpoint :: BrowserConfig -> AccountTarget -> BrowserConfig
+withTargetEndpoint bc tgt =
+  let bcHost =
+        case tgt.targetCdpHost of
+          Nothing -> bc
+          Just h -> bc {cdpHostBC = h}
+   in case tgt.targetCdpPort of
+        Nothing -> bcHost
+        Just p -> bcHost {cdpPortBC = p}
+
 withTargetPort :: BrowserConfig -> AccountTarget -> BrowserConfig
-withTargetPort bc tgt =
-  case tgt.targetCdpPort of
-    Nothing -> bc
-    Just p -> bc {cdpPortBC = p}
+withTargetPort = withTargetEndpoint

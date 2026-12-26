@@ -66,6 +66,10 @@ data BrowserOpts = BrowserOpts {
   , commandTimeoutMs :: Maybe Int
   , navigationWaitMs :: Maybe Int
   , maxNetworkBufferMb :: Maybe Int
+  , rewriteWsEndpoint :: Maybe Bool
+  , fixtureBindHost :: Maybe Text
+  , fixtureHost :: Maybe Text
+  , fixturePort :: Maybe Int
   }
   deriving stock (Show, Generic)
 
@@ -74,6 +78,7 @@ data ProbeTargetOpts = ProbeTargetOpts {
   , label :: Maybe Text
   , vendor :: Maybe Text
   , url :: Text
+  , cdpHost :: Maybe Text
   , cdpPort :: Maybe Int
   , wirePattern :: Maybe Text
   , domSelector :: Maybe Text
@@ -102,6 +107,38 @@ data FileOptions = FileOptions {
  }
  deriving stock (Show, Generic)
 
+
+defaultBrowserOpts :: BrowserOpts
+defaultBrowserOpts =
+  BrowserOpts
+    { cdpHost = Nothing
+    , cdpPort = Nothing
+    , binary = Nothing
+    , profileDir = Nothing
+    , autoLaunch = Nothing
+    , headless = Nothing
+    , commandTimeoutMs = Nothing
+    , navigationWaitMs = Nothing
+    , maxNetworkBufferMb = Nothing
+    , rewriteWsEndpoint = Nothing
+    , fixtureBindHost = Nothing
+    , fixtureHost = Nothing
+    , fixturePort = Nothing
+    }
+
+defaultFileOptions :: FileOptions
+defaultFileOptions =
+  FileOptions
+    { debug = Nothing
+    , primaryLocale = Nothing
+    , db = Nothing
+    , server = Nothing
+    , jwt = Nothing
+    , cors = Nothing
+    , s3store = Nothing
+    , browser = Nothing
+    , daemon = Nothing
+    }
 
 defaultConfName :: FilePath
 -- HERE: modify config file to .config/collector.yaml or .collector/config.yaml

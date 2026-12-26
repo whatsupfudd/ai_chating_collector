@@ -25,6 +25,7 @@ data GlobalOptions = GlobalOptions {
 data DaemonCliOpts = DaemonCliOpts {
     cyclesDCO :: Maybe Int
   , intervalSecDCO :: Maybe Int
+  , cdpHostDCO :: Maybe Text
   , cdpPortDCO :: Maybe Int
   , autoLaunchDCO :: Bool
   }
@@ -32,6 +33,7 @@ data DaemonCliOpts = DaemonCliOpts {
 
 data SyncOnceCliOpts = SyncOnceCliOpts {
     targetUrlSCO :: Maybe Text
+  , cdpHostSCO :: Maybe Text
   , cdpPortSCO :: Maybe Int
   , wirePatternSCO :: Maybe Text
   , domSelectorSCO :: Maybe Text
@@ -40,10 +42,14 @@ data SyncOnceCliOpts = SyncOnceCliOpts {
   deriving stock (Show)
 
 data QualifyCdpCliOpts = QualifyCdpCliOpts {
-    cdpPortQCO :: Maybe Int
+    cdpHostQCO :: Maybe Text
+  , cdpPortQCO :: Maybe Int
   , cyclesQCO :: Int
   , intervalSecQCO :: Int
   , autoLaunchQCO :: Bool
+  , fixtureHostQCO :: Maybe Text
+  , fixtureBindQCO :: Maybe Text
+  , fixturePortQCO :: Maybe Int
   }
   deriving stock (Show)
 
@@ -141,24 +147,30 @@ daemonOptsP =
     DaemonCliOpts
       <$> optional (option auto (long "cycles" <> metavar "N" <> help "Stop after N poll cycles (default: continuous)."))
       <*> optional (option auto (long "interval" <> metavar "SEC" <> help "Override poll interval in seconds."))
+      <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
       <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
-      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
 
 syncOnceOptsP :: Parser Command
 syncOnceOptsP =
   fmap SyncOnceCmd $
     SyncOnceCliOpts
       <$> optional (strOption (long "url" <> metavar "URL" <> help "Ad-hoc URL to interrogate in an ephemeral tab."))
+      <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
       <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
       <*> optional (strOption (long "wire-pattern" <> metavar "PAT" <> help "Pipe-separated URL substrings for CDP response capture."))
       <*> optional (strOption (long "selector" <> metavar "CSS" <> help "CSS selector for post-hydration DOM extraction."))
-      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
 
 qualifyCdpOptsP :: Parser Command
 qualifyCdpOptsP =
   fmap QualifyCdpCmd $
     QualifyCdpCliOpts
-      <$> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <$> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
       <*> option auto (long "cycles" <> value 3 <> showDefault <> metavar "N" <> help "Number of SPA qualification cycles.")
       <*> option auto (long "interval" <> value 1 <> showDefault <> metavar "SEC" <> help "Delay in seconds between qualification cycles.")
-      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
+      <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
+      <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))
