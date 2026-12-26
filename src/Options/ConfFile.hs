@@ -47,6 +47,48 @@ data CorsOpts = CorsOpts {
   }
   deriving stock (Show, Generic)
 
+data S3Options = S3Options {
+    accessKey :: Maybe Text
+  , secretKey :: Maybe Text
+  , host :: Maybe Text
+  , region :: Maybe Text
+  , bucket :: Maybe Text
+  }
+  deriving stock (Show, Generic)
+
+data BrowserOpts = BrowserOpts {
+    cdpHost :: Maybe Text
+  , cdpPort :: Maybe Int
+  , binary :: Maybe FilePath
+  , profileDir :: Maybe FilePath
+  , autoLaunch :: Maybe Bool
+  , headless :: Maybe Bool
+  , commandTimeoutMs :: Maybe Int
+  , navigationWaitMs :: Maybe Int
+  , maxNetworkBufferMb :: Maybe Int
+  }
+  deriving stock (Show, Generic)
+
+data ProbeTargetOpts = ProbeTargetOpts {
+    id :: Maybe Text
+  , label :: Maybe Text
+  , vendor :: Maybe Text
+  , url :: Text
+  , cdpPort :: Maybe Int
+  , wirePattern :: Maybe Text
+  , domSelector :: Maybe Text
+  }
+  deriving stock (Show, Generic)
+
+data DaemonOpts = DaemonOpts {
+    pollIntervalSec :: Maybe Int
+  , jitterSec :: Maybe Int
+  , threadPacingMs :: Maybe Int
+  , maxCycles :: Maybe Int
+  , targets :: Maybe [ProbeTargetOpts]
+  }
+  deriving stock (Show, Generic)
+
 data FileOptions = FileOptions {
   debug :: Maybe Int
   , primaryLocale :: Maybe String
@@ -54,8 +96,9 @@ data FileOptions = FileOptions {
   , server :: Maybe ServerOpts
   , jwt :: Maybe JwtOpts
   , cors :: Maybe CorsOpts
-  -- HERE: add new parameters received from the config file:
-  -- Et: , rootDir :: Maybe String
+  , s3store :: Maybe S3Options
+  , browser :: Maybe BrowserOpts
+  , daemon :: Maybe DaemonOpts
  }
  deriving stock (Show, Generic)
 
@@ -79,6 +122,10 @@ instance Aes.FromJSON PgDbOpts
 instance Aes.FromJSON ServerOpts
 instance Aes.FromJSON JwtOpts
 instance Aes.FromJSON CorsOpts
+instance Aes.FromJSON S3Options
+instance Aes.FromJSON BrowserOpts
+instance Aes.FromJSON ProbeTargetOpts
+instance Aes.FromJSON DaemonOpts
 
 parseFileOptions :: FilePath -> IO (Either String FileOptions)
 parseFileOptions filePath =

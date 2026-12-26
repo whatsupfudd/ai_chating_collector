@@ -3,10 +3,12 @@ module Options  (
   , module Fo
   , module Rt
   , mergeOptions
+  , resolveEnvValue
+  , resolveValue
  )
 where
 
-import Control.Monad.State ( MonadState (put), MonadIO, runStateT, State, StateT, modify, lift, liftIO )
+import Control.Monad.State ( MonadState (get, put), MonadIO, runStateT, State, StateT, modify, lift, liftIO )
 import Control.Monad.Except ( ExceptT, MonadError (throwError) )
 import Data.Functor.Identity ( Identity (..) )
 
@@ -21,15 +23,22 @@ import qualified System.Directory as Sdir
 
 import qualified HttpSup.CorsPolicy as Hcrs
 
+import Data.Maybe (fromMaybe)
 import qualified Options.Cli as Cl (CliOptions (..), EnvOptions (..))
-import qualified Options.ConfFile as Fo (FileOptions (..), PgDbOpts (..), ServerOpts (..), CorsOpts (..), JwtOpts (..))
+import qualified Options.ConfFile as Fo
 import qualified Options.Runtime as Rt (RunOptions (..), defaultRun, PgDbConfig (..), defaultPgDbConf)
+import qualified S3.Types as S3t (S3Config (..), defaultS3Conf)
+import qualified Collector.Core.Config as Cfg (BrowserConfig (..), DaemonConfig (..), ProbeTargetConfig (..))
+import Collector.Core.Types (VendorId (..), parseVendorId)
 
 
 type ConfError = Either String ()
 type RunOptSt = State Rt.RunOptions ConfError
 type RunOptIOSt = StateT Rt.RunOptions IO ConfError
 type PgDbOptIOSt = StateT Rt.PgDbConfig (StateT Rt.RunOptions IO) ConfError
+type S3OptIOSt = StateT S3t.S3Config (StateT Rt.RunOptions IO) ConfError
+type BrowserOptIOSt = StateT Cfg.BrowserConfig (StateT Rt.RunOptions IO) ConfError
+type DaemonOptIOSt = StateT Cfg.DaemonConfig (StateT Rt.RunOptions IO) ConfError
 
 
 mconf :: MonadState s m => Maybe t -> (t -> s -> s) -> m ()
@@ -70,6 +79,10 @@ mergeOptions cli file env = do
     for_ file.jwt parseJWT
     for_ file.cors parseCors
     innerConf (\nVal s -> s { Rt.pgDbConf = nVal }) parsePgDb Rt.defaultPgDbConf file.db
+    innerConf (\nVal s -> s { Rt.s3store = Just nVal }) parseS3 S3t.defaultS3Conf file.s3store
+    curSt <- get
+    innerConf (\nVal s -> s { Rt.browserConf = nVal }) parseBrowser curSt.browserConf file.browser
+    innerConf (\nVal s -> s { Rt.daemonConf = nVal }) parseDaemon curSt.daemonConf file.daemon
     pure $ Right ()
 
   parsePgDb :: Fo.PgDbOpts -> PgDbOptIOSt
@@ -117,17 +130,77 @@ mergeOptions cli file env = do
     pure $ Right ()
 
 
--- | resolveEnvValue resolves an environment variable value.
+  parseS3 :: Fo.S3Options -> S3OptIOSt
+  parseS3 s3O = do
+    mconf s3O.accessKey $ \nVal s -> s { S3t.user = nVal }
+    mconf s3O.secretKey $ \nVal s -> s { S3t.passwd = nVal }
+    mconf s3O.host $ \nVal s -> s { S3t.host = nVal }
+    mconf s3O.region $ \nVal s -> s { S3t.region = nVal }
+    mconf s3O.bucket $ \nVal s -> s { S3t.bucket = nVal }
+    pure $ Right ()
+
+  parseBrowser :: Fo.BrowserOpts -> BrowserOptIOSt
+  parseBrowser bo = do
+    mconf bo.cdpHost $ \nVal s -> s { Cfg.cdpHostBC = nVal }
+    mconf bo.cdpPort $ \nVal s -> s { Cfg.cdpPortBC = nVal }
+    _ <- resolveValue bo.binary $ \nVal s -> s { Cfg.binaryBC = nVal }
+    _ <- resolveValue bo.profileDir $ \nVal s -> s { Cfg.profileDirBC = nVal }
+    mconf bo.autoLaunch $ \nVal s -> s { Cfg.autoLaunchBC = nVal }
+    mconf bo.headless $ \nVal s -> s { Cfg.headlessBC = nVal }
+    mconf bo.commandTimeoutMs $ \nVal s -> s { Cfg.commandTimeoutMsBC = nVal }
+    mconf bo.navigationWaitMs $ \nVal s -> s { Cfg.navigationWaitMsBC = nVal }
+    mconf bo.maxNetworkBufferMb $ \nVal s -> s { Cfg.maxNetworkBufferMbBC = nVal }
+    pure $ Right ()
+
+  parseDaemon :: Fo.DaemonOpts -> DaemonOptIOSt
+  parseDaemon dmo = do
+    mconf dmo.pollIntervalSec $ \nVal s -> s { Cfg.pollIntervalSecDC = nVal }
+    mconf dmo.jitterSec $ \nVal s -> s { Cfg.jitterSecDC = nVal }
+    mconf dmo.threadPacingMs $ \nVal s -> s { Cfg.threadPacingMsDC = nVal }
+    mconf dmo.maxCycles $ \nVal s -> s { Cfg.maxCyclesDC = Just nVal }
+    mconf dmo.targets $ \rawTargets s ->
+      s { Cfg.targetsDC = zipWith toProbeTarget [1 :: Int ..] rawTargets }
+    pure $ Right ()
+
+  toProbeTarget :: Int -> Fo.ProbeTargetOpts -> Cfg.ProbeTargetConfig
+  toProbeTarget idx pto =
+    let defId = "target-" <> T.pack (show idx)
+        tid = fromMaybe defId pto.id
+        vend = fromMaybe ProbeVendor (pto.vendor >>= parseVendorId)
+     in Cfg.ProbeTargetConfig
+          { Cfg.ptcId = tid
+          , Cfg.ptcLabel = fromMaybe tid pto.label
+          , Cfg.ptcVendor = vend
+          , Cfg.ptcUrl = pto.url
+          , Cfg.ptcCdpPort = pto.cdpPort
+          , Cfg.ptcWirePattern = pto.wirePattern
+          , Cfg.ptcDomSelector = fromMaybe "main, #rcnt, body" pto.domSelector
+          }
+
+
+-- | resolveEnvValue resolves an environment variable value ($VAR or $VAR/sub/path).
 resolveEnvValue :: FilePath -> IO (Maybe FilePath)
 resolveEnvValue aVal =
   case aVal of
       '$' : aTail ->
         let
-          (envName, leftOver) = break ('/' ==) aVal
+          (envName, leftOver) = break ('/' ==) aTail
         in do
-        mbEnvValue <- Senv.getEnv $ aTail
+        mbEnvValue <- Senv.getEnv envName
         case mbEnvValue of
           Nothing -> pure Nothing
-          Just aVal -> pure . Just $ aVal <> leftOver
+          Just envVal -> pure . Just $ envVal <> leftOver
       _ -> pure $ Just aVal
+
+resolveValue :: (MonadIO f, MonadState s f) => Maybe String -> (String -> s -> s) -> f ConfError
+resolveValue mbVal setter =
+  case mbVal of
+    Nothing -> pure $ Right ()
+    Just rawVal -> do
+      mbRezVal <- liftIO $ resolveEnvValue rawVal
+      case mbRezVal of
+        Nothing -> pure . Left $ "Could not resolve value: " <> rawVal
+        Just resolved -> do
+          modify $ setter resolved
+          pure $ Right ()
 

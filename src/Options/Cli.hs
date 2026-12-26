@@ -22,11 +22,37 @@ data GlobalOptions = GlobalOptions {
   , debugGO :: String
   }
 
+data DaemonCliOpts = DaemonCliOpts {
+    cyclesDCO :: Maybe Int
+  , intervalSecDCO :: Maybe Int
+  , cdpPortDCO :: Maybe Int
+  , autoLaunchDCO :: Bool
+  }
+  deriving stock (Show)
+
+data SyncOnceCliOpts = SyncOnceCliOpts {
+    targetUrlSCO :: Maybe Text
+  , cdpPortSCO :: Maybe Int
+  , wirePatternSCO :: Maybe Text
+  , domSelectorSCO :: Maybe Text
+  , autoLaunchSCO :: Bool
+  }
+  deriving stock (Show)
+
+data QualifyCdpCliOpts = QualifyCdpCliOpts {
+    cdpPortQCO :: Maybe Int
+  , cyclesQCO :: Int
+  , intervalSecQCO :: Int
+  , autoLaunchQCO :: Bool
+  }
+  deriving stock (Show)
+
 data Command =
   HelpCmd
   | VersionCmd
-  -- HERE: New command types:
-  -- Eg: | ImportCmd Text Text
+  | DaemonCmd DaemonCliOpts
+  | SyncOnceCmd SyncOnceCliOpts
+  | QualifyCdpCmd QualifyCdpCliOpts
   deriving stock (Show)
 
 {- HERE: Additional structures for holding new command parameters:
@@ -77,7 +103,7 @@ globConfFileDef =
       <> metavar "collectorCONF"
       <> value ""
       <> showDefault
-      <> help "Global config file (default is ~/.collector/config.yaml)."
+      <> help "Global config file (default is ~/.fudd/collector/config.yaml)."
     )
     <*>
     strOption (
@@ -96,8 +122,9 @@ commandDefs =
     cmdArray = [
       ("help", pure HelpCmd, "Help about any command.")
       , ("version", pure VersionCmd, "Shows the version number of importer.")
-      -- HERE: additional commands:
-      -- Eg: ("import", importOpts, "Loads up a path into BeeBoD.")
+      , ("daemon", daemonOptsP, "Run the periodic Chromium CDP interrogation daemon.")
+      , ("sync-once", syncOnceOptsP, "Execute a single Chromium CDP interrogation pass.")
+      , ("qualify-cdp", qualifyCdpOptsP, "Qualify live Chromium CDP interrogation against an embedded SPA fixture.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -108,10 +135,30 @@ commandDefs =
     cmdBuilder (label, cmdDef, desc) =
       command label (info cmdDef (progDesc desc))
 
-{- HERE: additional options parser:
-Eg:
-importOpts :: Parser Command
-importOpts =
-  ImportCmd <$> strArgument (metavar "TAXO" <> help "Taxonomy root where paths are inserted.")
-    <*> strArgument (metavar "PATH" <> help "Directory to import into Beebod.")
--}
+daemonOptsP :: Parser Command
+daemonOptsP =
+  fmap DaemonCmd $
+    DaemonCliOpts
+      <$> optional (option auto (long "cycles" <> metavar "N" <> help "Stop after N poll cycles (default: continuous)."))
+      <*> optional (option auto (long "interval" <> metavar "SEC" <> help "Override poll interval in seconds."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")
+
+syncOnceOptsP :: Parser Command
+syncOnceOptsP =
+  fmap SyncOnceCmd $
+    SyncOnceCliOpts
+      <$> optional (strOption (long "url" <> metavar "URL" <> help "Ad-hoc URL to interrogate in an ephemeral tab."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> optional (strOption (long "wire-pattern" <> metavar "PAT" <> help "Pipe-separated URL substrings for CDP response capture."))
+      <*> optional (strOption (long "selector" <> metavar "CSS" <> help "CSS selector for post-hydration DOM extraction."))
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")
+
+qualifyCdpOptsP :: Parser Command
+qualifyCdpOptsP =
+  fmap QualifyCdpCmd $
+    QualifyCdpCliOpts
+      <$> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> option auto (long "cycles" <> value 3 <> showDefault <> metavar "N" <> help "Number of SPA qualification cycles.")
+      <*> option auto (long "interval" <> value 1 <> showDefault <> metavar "SEC" <> help "Delay in seconds between qualification cycles.")
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if CDP port is not listening.")

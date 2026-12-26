@@ -1,2 +1,6 @@
+import Test.Hspec (hspec)
+import qualified Wd01
+
 main :: IO ()
-main = putStrLn "Test suite not yet implemented"
+main = hspec $ do
+  Wd01.tests

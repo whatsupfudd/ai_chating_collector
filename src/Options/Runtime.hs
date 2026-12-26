@@ -1,10 +1,12 @@
-module Options.Runtime (defaultRun, RunOptions (..), PgDbConfig (..), defaultPgDbConf) where
+module Options.Runtime (defaultRun, RunOptions (..), PgDbConfig (..), defaultPgDbConf, S3Config (..), defaultS3Conf) where
 -- import Data.Int (Int)
 
 import Data.Text (Text)
 
 import HttpSup.CorsPolicy (CORSConfig, defaultCorsPolicy)
 import DB.Connect (PgDbConfig (..), defaultPgDbConf)
+import S3.Types (S3Config (..), defaultS3Conf)
+import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), defaultBrowserConf, defaultDaemonConf)
 
 
 data RunOptions = RunOptions {
@@ -14,8 +16,9 @@ data RunOptions = RunOptions {
     , serverPort :: Int
     , serverHost :: Text
     , pgDbConf :: PgDbConfig
-    -- HERE: Add additional vars for providing runtime parameters:
-    -- Eg: , root :: Text
+    , s3store :: Maybe S3Config
+    , browserConf :: BrowserConfig
+    , daemonConf :: DaemonConfig
   }
   deriving (Show)
 
@@ -28,5 +31,7 @@ defaultRun homeDir server port =
     , serverHost = server
     , serverPort = port
     , pgDbConf = defaultPgDbConf
-   -- HERE: Set default value for additional runtime parameters:  , root = "/tmp"
+    , s3store = Nothing
+    , browserConf = defaultBrowserConf homeDir
+    , daemonConf = defaultDaemonConf
   }

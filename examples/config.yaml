@@ -1,0 +1,46 @@
+# FUDD Collector configuration (default location: ~/.fudd/collector/config.yaml)
+debug: 1
+primaryLocale: "en_US"
+
+db:
+  host: "127.0.0.1"
+  port: 5432
+  user: "fudd"
+  passwd: "changeme"
+  dbase: "fudd_chats"
+  poolSize: 5
+  poolTimeOut: 60
+
+s3store:
+  accessKey: "minioadmin"
+  secretKey: "minioadmin"
+  host: "http://127.0.0.1:9000"
+  region: "us-east-1"
+  bucket: "fudd-ai-chats"
+
+server:
+  host: "http://127.0.0.1"
+  port: 8885
+
+browser:
+  cdpHost: "127.0.0.1"
+  cdpPort: 9222
+  binary: "chromium"
+  profileDir: "$HOME/.fudd/collector/chrome-profile"
+  autoLaunch: false
+  headless: false
+  commandTimeoutMs: 30000
+  navigationWaitMs: 2500
+  maxNetworkBufferMb: 64
+
+daemon:
+  pollIntervalSec: 300
+  jitterSec: 15
+  threadPacingMs: 1500
+  targets:
+    - id: "dev-aimode"
+      label: "Google Search AI Mode (Dev)"
+      vendor: "google-aimode"
+      url: "https://www.google.com/ai"
+      wirePattern: "/async/folif|/async/folwr|udm=50"
+      domSelector: "#rcnt, main"

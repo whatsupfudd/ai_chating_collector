@@ -1,5 +1,5 @@
 name:                collector
-version:             0.1.0.0
+version:             0.1.0.1
 github:              "hugdro/collector"
 license:             BSD3
 author:              "Hugo DesRosiers"
@@ -9,6 +9,8 @@ copyright:           "None."
 extra-source-files:
 - README.md
 - CHANGELOG.md
+- ci/integrate_01.hs
+- examples/config.yaml
 
 # Metadata used when publishing your package
 # synopsis:            Short description of your package
@@ -58,6 +60,21 @@ dependencies:
   - servant-auth
   - servant-auth-server
   - servant-multipart
+  # For COL-WD01 CDP daemon & tests:
+  - async
+  - base16-bytestring
+  - containers
+  - cryptohash-sha256
+  - hspec
+  - http-client
+  - http-client-tls
+  - network
+  - network-uri
+  - process
+  - stm
+  - tagsoup
+  - uuid
+  - websockets
 
 
 default-extensions:
