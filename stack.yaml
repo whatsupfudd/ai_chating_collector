@@ -4,6 +4,7 @@ snapshot:
 packages:
 - .
 
-# extra-deps: []
+extra-deps:
+  - ../LocalPkgs/minio-hs
 
 system-ghc: true

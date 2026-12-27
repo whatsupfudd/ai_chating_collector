@@ -5,6 +5,9 @@ module Commands  (
   , module Commands.SyncOnce
   , module Commands.Qualify
   , module Commands.QualifySchema
+  , module Commands.Account
+  , module Commands.QualifyDb
+  , module Commands.QualifyStorage
  )
 where
 
@@ -14,4 +17,7 @@ import Commands.Daemon
 import Commands.SyncOnce
 import Commands.Qualify
 import Commands.QualifySchema
+import Commands.Account
+import Commands.QualifyDb
+import Commands.QualifyStorage
 

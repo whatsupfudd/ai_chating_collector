@@ -28,6 +28,8 @@ data DaemonCliOpts = DaemonCliOpts {
   , cdpHostDCO :: Maybe Text
   , cdpPortDCO :: Maybe Int
   , autoLaunchDCO :: Bool
+  , fromDbDCO :: Bool
+  , accountFilterDCO :: Maybe Text
   }
   deriving stock (Show)
 
@@ -38,6 +40,8 @@ data SyncOnceCliOpts = SyncOnceCliOpts {
   , wirePatternSCO :: Maybe Text
   , domSelectorSCO :: Maybe Text
   , autoLaunchSCO :: Bool
+  , fromDbSCO :: Bool
+  , accountFilterSCO :: Maybe Text
   }
   deriving stock (Show)
 
@@ -60,6 +64,47 @@ data QualifySchemaCliOpts = QualifySchemaCliOpts {
   }
   deriving stock (Show)
 
+data AccountAddCliOpts = AccountAddCliOpts {
+    vendorAAO :: Text
+  , labelAAO :: Text
+  , locatorAAO :: Text
+  , entryUrlAAO :: Text
+  , wirePatternAAO :: Maybe Text
+  , domSelectorAAO :: Maybe Text
+  , intervalSecAAO :: Int
+  , topKRecentAAO :: Int
+  , disabledAAO :: Bool
+  }
+  deriving stock (Show)
+
+data AccountSubCmd
+  = AccountAddSC AccountAddCliOpts
+  | AccountListSC Bool
+  | AccountEnableSC Text
+  | AccountDisableSC Text
+  | AccountSetLocatorSC Text Text
+  | AccountResetAuthSC Text
+  deriving stock (Show)
+
+data QualifyDbCliOpts = QualifyDbCliOpts {
+    sqlFileQDO :: FilePath
+  , applySchemaQDO :: Bool
+  }
+  deriving stock (Show)
+
+data QualifyStorageCliOpts = QualifyStorageCliOpts {
+    sqlFileQSTO :: FilePath
+  , applySchemaQSTO :: Bool
+  , skipCdpQSTO :: Bool
+  , cdpHostQSTO :: Maybe Text
+  , cdpPortQSTO :: Maybe Int
+  , autoLaunchQSTO :: Bool
+  , fixtureHostQSTO :: Maybe Text
+  , fixtureBindQSTO :: Maybe Text
+  , fixturePortQSTO :: Maybe Int
+  }
+  deriving stock (Show)
+
 data Command =
   HelpCmd
   | VersionCmd
@@ -67,6 +112,9 @@ data Command =
   | SyncOnceCmd SyncOnceCliOpts
   | QualifyCdpCmd QualifyCdpCliOpts
   | QualifySchemaCmd QualifySchemaCliOpts
+  | AccountCmd AccountSubCmd
+  | QualifyDbCmd QualifyDbCliOpts
+  | QualifyStorageCmd QualifyStorageCliOpts
   deriving stock (Show)
 
 {- HERE: Additional structures for holding new command parameters:
@@ -140,6 +188,9 @@ commandDefs =
       , ("sync-once", syncOnceOptsP, "Execute a single Chromium CDP interrogation pass.")
       , ("qualify-cdp", qualifyCdpOptsP, "Qualify live Chromium CDP interrogation against an embedded SPA fixture.")
       , ("qualify-schema", qualifySchemaOptsP, "Verify Support/001_chat_core.sql and live PostgreSQL chat.* catalog.")
+      , ("account", accountOptsP, "Manage registered vendor chat accounts in PostgreSQL (chat.account).")
+      , ("qualify-db", qualifyDbOptsP, "Qualify live PostgreSQL repositories and non-alternating sequence delta storage.")
+      , ("qualify-storage", qualifyStorageOptsP, "Qualify minio-hs S3 raw vault, SHA-256 deduplication, and dual S3/PostgreSQL persistence.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -159,6 +210,8 @@ daemonOptsP =
       <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
       <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
       <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> switch (long "from-db" <> help "Poll due accounts registered in PostgreSQL chat.account.")
+      <*> optional (strOption (long "account" <> metavar "SEL" <> help "Restrict DB polling to one account (uid, UUID, vendor:label, or label)."))
 
 syncOnceOptsP :: Parser Command
 syncOnceOptsP =
@@ -170,6 +223,8 @@ syncOnceOptsP =
       <*> optional (strOption (long "wire-pattern" <> metavar "PAT" <> help "Pipe-separated URL substrings for CDP response capture."))
       <*> optional (strOption (long "selector" <> metavar "CSS" <> help "CSS selector for post-hydration DOM extraction."))
       <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> switch (long "from-db" <> help "Interrogate enabled account(s) from PostgreSQL chat.account.")
+      <*> optional (strOption (long "account" <> metavar "SEL" <> help "Select a specific DB account (uid, UUID, vendor:label, or label)."))
 
 qualifyCdpOptsP :: Parser Command
 qualifyCdpOptsP =
@@ -191,3 +246,50 @@ qualifySchemaOptsP =
       <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to the COL-WD02-B PostgreSQL DDL script.")
       <*> switch (long "apply" <> help "Execute the DDL script idempotently on PostgreSQL before inspecting pg_catalog.")
       <*> switch (long "offline" <> help "Verify only the offline SQL DDL contract without connecting to PostgreSQL.")
+
+accountOptsP :: Parser Command
+accountOptsP =
+  fmap AccountCmd $
+    hsubparser
+      ( command "add" (info accountAddP (progDesc "Register or update a chat account in chat.account."))
+          <> command "list" (info (AccountListSC <$> switch (long "due" <> help "Show only accounts currently due for polling.")) (progDesc "List registered chat accounts."))
+          <> command "enable" (info (AccountEnableSC <$> strArgument (metavar "ACCOUNT" <> help "Account uid, UUID, vendor:label, or label.")) (progDesc "Enable a chat account."))
+          <> command "disable" (info (AccountDisableSC <$> strArgument (metavar "ACCOUNT" <> help "Account uid, UUID, vendor:label, or label.")) (progDesc "Disable a chat account."))
+          <> command "set-locator" (info (AccountSetLocatorSC <$> strArgument (metavar "ACCOUNT") <*> strArgument (metavar "LOCATOR" <> help "Host_B host:port, port, or profile locator.")) (progDesc "Update an account's Chromium profile locator."))
+          <> command "reset-auth" (info (AccountResetAuthSC <$> strArgument (metavar "ACCOUNT")) (progDesc "Clear auth_required state after re-authenticating in Chromium."))
+      )
+  where
+    accountAddP :: Parser AccountSubCmd
+    accountAddP =
+      fmap AccountAddSC $
+        AccountAddCliOpts
+          <$> strOption (long "vendor" <> metavar "VENDOR" <> help "Vendor slug (google-aimode, openai-chatgpt, anthropic-claude, google-gemini, probe).")
+          <*> strOption (long "label" <> metavar "LABEL" <> help "Human-readable account label (unique per vendor).")
+          <*> strOption (long "locator" <> value "127.0.0.1:9222" <> showDefault <> metavar "LOCATOR" <> help "Chromium CDP host:port or local port.")
+          <*> strOption (long "url" <> metavar "URL" <> help "Vendor chat entry URL for this account.")
+          <*> optional (strOption (long "wire-pattern" <> metavar "PAT" <> help "Optional pipe-separated URL substrings for wire capture."))
+          <*> optional (strOption (long "selector" <> metavar "CSS" <> help "Optional CSS selector for DOM extraction."))
+          <*> option auto (long "interval" <> value 300 <> showDefault <> metavar "SEC" <> help "Polling interval in seconds.")
+          <*> option auto (long "top-k" <> value 12 <> showDefault <> metavar "K" <> help "Top-K recent sidebar threads to inspect on timestamp-free vendors.")
+          <*> switch (long "disabled" <> help "Register the account in disabled state initially.")
+
+qualifyDbOptsP :: Parser Command
+qualifyDbOptsP =
+  fmap QualifyDbCmd $
+    QualifyDbCliOpts
+      <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
+      <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running transactional DB qualification.")
+
+qualifyStorageOptsP :: Parser Command
+qualifyStorageOptsP =
+  fmap QualifyStorageCmd $
+    QualifyStorageCliOpts
+      <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
+      <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running dual-store qualification.")
+      <*> switch (long "skip-cdp" <> help "Qualify S3 + PostgreSQL vault and deduplication without requiring a live Chromium CDP target.")
+      <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
+      <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
+      <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))

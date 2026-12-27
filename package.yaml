@@ -1,5 +1,5 @@
 name:                collector
-version:             0.1.2.2
+version:             0.1.2.4
 github:              "hugdro/collector"
 license:             BSD3
 author:              "Hugo DesRosiers"
@@ -12,6 +12,8 @@ extra-source-files:
 - ci/integrate_01.hs
 - ci/integrate_02a.hs
 - ci/integrate_02b.hs
+- ci/integrate_02c.hs
+- ci/integrate_02d.hs
 - Support/001_chat_core.sql
 - examples/config.yaml
 
@@ -48,6 +50,7 @@ dependencies:
   - hasql
   - hasql-th
   - hasql-pool
+  - hasql-transaction
   # For Cors:
   - case-insensitive
   # For HTTP:
@@ -78,6 +81,12 @@ dependencies:
   - tagsoup
   - uuid
   - websockets
+  # For COL-WD02-D S3 raw storage (minio-hs):
+  - conduit
+  - conduit-extra
+  - http-conduit
+  - minio-hs
+  - unliftio
 
 
 default-extensions:

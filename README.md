@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD02-B — Unified multi-vendor chat SQL schema definition (0.1.2.2).**
+**Development increment: COL-WD02-D — S3 raw vault (minio-hs) & dual-store PostgreSQL/S3 integration (0.1.2.4).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -27,4 +27,16 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml qualify-schema --apply
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md), [docs/COL-WD02A.md](docs/COL-WD02A.md), and [docs/COL-WD02B.md](docs/COL-WD02B.md) for architecture and validation details.
+5. Qualify transactional PostgreSQL repositories and manage registered chat accounts:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-db --apply-schema
+   stack exec -- collector -c examples/config.yaml account list
+   stack exec -- collector -c examples/config.yaml daemon --from-db
+   ```
+
+6. Qualify content-addressed S3 (`minio-hs`) + PostgreSQL dual-store persistence:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-storage --apply-schema
+   ```
+
+See [docs/COL-WD01.md](docs/COL-WD01.md), [docs/COL-WD02A.md](docs/COL-WD02A.md), [docs/COL-WD02B.md](docs/COL-WD02B.md), [docs/COL-WD02C.md](docs/COL-WD02C.md), and [docs/COL-WD02D.md](docs/COL-WD02D.md) for architecture and validation details.

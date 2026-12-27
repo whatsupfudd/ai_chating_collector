@@ -4,6 +4,7 @@ module Commands.Daemon
 
 import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), toAccountTarget)
 import Collector.Infra.Browser.Launcher (withManagedBrowser)
+import Collector.Orchestration.AccountSync (runDbDaemonLoop)
 import Collector.Orchestration.DaemonLoop
   ( installSignalHandlers
   , newDaemonHandle
@@ -11,8 +12,11 @@ import Collector.Orchestration.DaemonLoop
   )
 import Collector.Vendors.Probe.Driver (driverForVendor)
 import Control.Monad (when)
+import qualified Control.Monad.Cont as Mc
+import qualified DB.Connect as Dbc
 import Options.Cli (DaemonCliOpts (..))
 import qualified Options.Runtime as Rto
+import qualified S3.S3Ops as S3Ops
 
 daemonCmd :: DaemonCliOpts -> Rto.RunOptions -> IO ()
 daemonCmd cliOpts rtOpts = do
@@ -34,11 +38,17 @@ daemonCmd cliOpts rtOpts = do
           }
       targets = map toAccountTarget daemonCfg.targetsDC
 
-  when (null targets) $
-    putStrLn "@[daemonCmd] note: no targets configured under 'daemon.targets' in config.yaml; polling browser health only."
-
   handle <- newDaemonHandle
   installSignalHandlers handle
-  withManagedBrowser browserCfg $ do
-    _ <- runDaemonLoop handle browserCfg daemonCfg driverForVendor targets
-    pure ()
+  let mbS3Conn = fmap S3Ops.makeS3Conn rtOpts.s3store
+  if cliOpts.fromDbDCO
+    then
+      Mc.runContT (Dbc.startPg rtOpts.pgDbConf) $ \pool ->
+        withManagedBrowser browserCfg $
+          runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg driverForVendor cliOpts.accountFilterDCO
+    else do
+      when (null targets) $
+        putStrLn "@[daemonCmd] note: no targets configured under 'daemon.targets' in config.yaml; polling browser health only."
+      withManagedBrowser browserCfg $ do
+        _ <- runDaemonLoop handle browserCfg daemonCfg driverForVendor targets
+        pure ()

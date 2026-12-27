@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           collector
-version:        0.1.2.2
+version:        0.1.2.4
 description:    Please see the README on GitHub at <https://github.com/hugdro/collector#readme>
 homepage:       https://github.com/hugdro/collector#readme
 bug-reports:    https://github.com/hugdro/collector/issues
@@ -21,6 +21,8 @@ extra-source-files:
     ci/integrate_01.hs
     ci/integrate_02a.hs
     ci/integrate_02b.hs
+    ci/integrate_02c.hs
+    ci/integrate_02d.hs
     Support/001_chat_core.sql
     examples/config.yaml
 
@@ -39,15 +41,26 @@ library
       Collector.Infra.Browser.Endpoint
       Collector.Infra.Browser.Launcher
       Collector.Infra.Browser.TabSession
+      Collector.Infra.Store.AccountRepo
+      Collector.Infra.Store.ConvRepo
+      Collector.Infra.Store.DeltaPlan
+      Collector.Infra.Store.RawRepo
+      Collector.Infra.Store.RawVault
       Collector.Infra.Store.SchemaSpec
+      Collector.Infra.Store.Statements
+      Collector.Infra.Store.Types
+      Collector.Orchestration.AccountSync
       Collector.Orchestration.DaemonLoop
       Collector.Test.FixtureServer
       Collector.Vendors.Probe.Driver
       Commands
+      Commands.Account
       Commands.Daemon
       Commands.Help
       Commands.Qualify
+      Commands.QualifyDb
       Commands.QualifySchema
+      Commands.QualifyStorage
       Commands.SyncOnce
       Commands.Version
       DB.Connect
@@ -58,6 +71,7 @@ library
       Options.Cli
       Options.ConfFile
       Options.Runtime
+      S3.S3Ops
       S3.Types
   other-modules:
       Paths_collector
@@ -75,6 +89,8 @@ library
     , base16-bytestring
     , bytestring
     , case-insensitive
+    , conduit
+    , conduit-extra
     , containers
     , cryptohash-sha256
     , directory
@@ -83,10 +99,13 @@ library
     , hasql
     , hasql-pool
     , hasql-th
+    , hasql-transaction
     , hspec
     , http-client
     , http-client-tls
+    , http-conduit
     , http-types
+    , minio-hs
     , mtl
     , network
     , network-uri
@@ -104,6 +123,7 @@ library
     , text
     , time
     , unix
+    , unliftio
     , uuid
     , vector
     , wai
@@ -133,6 +153,8 @@ executable collector
     , bytestring
     , case-insensitive
     , collector
+    , conduit
+    , conduit-extra
     , containers
     , cryptohash-sha256
     , directory
@@ -141,10 +163,13 @@ executable collector
     , hasql
     , hasql-pool
     , hasql-th
+    , hasql-transaction
     , hspec
     , http-client
     , http-client-tls
+    , http-conduit
     , http-types
+    , minio-hs
     , mtl
     , network
     , network-uri
@@ -162,6 +187,7 @@ executable collector
     , text
     , time
     , unix
+    , unliftio
     , uuid
     , vector
     , wai
@@ -179,6 +205,8 @@ test-suite collector-test
       Wd01
       Wd02a
       Wd02b
+      Wd02c
+      Wd02d
       Paths_collector
   hs-source-dirs:
       test
@@ -195,6 +223,8 @@ test-suite collector-test
     , bytestring
     , case-insensitive
     , collector
+    , conduit
+    , conduit-extra
     , containers
     , cryptohash-sha256
     , directory
@@ -203,10 +233,13 @@ test-suite collector-test
     , hasql
     , hasql-pool
     , hasql-th
+    , hasql-transaction
     , hspec
     , http-client
     , http-client-tls
+    , http-conduit
     , http-types
+    , minio-hs
     , mtl
     , network
     , network-uri
@@ -224,6 +257,7 @@ test-suite collector-test
     , text
     , time
     , unix
+    , unliftio
     , uuid
     , vector
     , wai

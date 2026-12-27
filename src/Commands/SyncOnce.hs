@@ -5,16 +5,25 @@ module Commands.SyncOnce
 import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), toAccountTarget)
 import Collector.Core.Types (AccountTarget (..), VendorId (..), renderCdpError)
 import Collector.Infra.Browser.Launcher (withManagedBrowser)
+import Collector.Orchestration.AccountSync
+  ( AccountSyncSummary (..)
+  , renderAccountSyncSummary
+  , syncAccountsBatch
+  )
 import Collector.Orchestration.DaemonLoop
   ( newDaemonHandle
   , renderCycleSummary
   , runSingleCycle
   )
 import Collector.Vendors.Probe.Driver (driverForVendor)
+import Control.Monad (when)
+import qualified Control.Monad.Cont as Mc
+import qualified DB.Connect as Dbc
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import Options.Cli (SyncOnceCliOpts (..))
 import qualified Options.Runtime as Rto
+import qualified S3.S3Ops as S3Ops
 import System.Exit (exitFailure)
 
 syncOnceCmd :: SyncOnceCliOpts -> Rto.RunOptions -> IO ()
@@ -42,9 +51,35 @@ syncOnceCmd cliOpts rtOpts = do
             ]
           Nothing -> map toAccountTarget rtOpts.daemonConf.targetsDC
 
-  if null targets
+  let mbS3Conn = fmap S3Ops.makeS3Conn rtOpts.s3store
+  if cliOpts.fromDbSCO
     then do
-      putStrLn "@[syncOnceCmd] no target specified. Pass --url <URL> or configure daemon.targets in config.yaml."
+      handle <- newDaemonHandle
+      Mc.runContT (Dbc.startPg rtOpts.pgDbConf) $ \pool ->
+        withManagedBrowser browserCfg $ do
+          eiSummaries <-
+            syncAccountsBatch
+              handle
+              pool
+              browserCfg
+              mbS3Conn
+              rtOpts.daemonConf.threadPacingMsDC
+              driverForVendor
+              cliOpts.accountFilterSCO
+              False
+          case eiSummaries of
+            Left err -> do
+              putStrLn $ "@[syncOnceCmd/DB] failed: " <> T.unpack err
+              exitFailure
+            Right [] ->
+              putStrLn "@[syncOnceCmd/DB] 0 enabled accounts matched."
+            Right summaries -> do
+              mapM_ (putStrLn . T.unpack . renderAccountSyncSummary) summaries
+              let anyFailed = any (\s -> case s of AccountSyncFailed _ _ -> True; AccountSyncOk {} -> False) summaries
+              when anyFailed exitFailure
+    else if null targets
+    then do
+      putStrLn "@[syncOnceCmd] no target specified. Pass --url <URL>, --from-db, or configure daemon.targets in config.yaml."
       exitFailure
     else do
       handle <- newDaemonHandle
