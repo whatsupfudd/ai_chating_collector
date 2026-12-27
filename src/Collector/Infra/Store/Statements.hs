@@ -44,6 +44,8 @@ module Collector.Infra.Store.Statements
   , updateConversationHeaderStmt
   , insertConversationPreviousStmt
   , countConversationPreviousStmt
+  , selectKnownThreadIdsByAccountStmt
+  , selectKnownThreadWatermarksByAccountStmt
   , selectConversationOverviewsStmt
   , selectConversationOverviewsByAccountStmt
   , selectMessagesCoreByConvStmt
@@ -735,6 +737,25 @@ countConversationPreviousStmt =
       count(*) :: int8
     from chat.conversation_previous p
     where p.conversation_fk = $1 :: int8
+  |]
+
+selectKnownThreadIdsByAccountStmt :: Statement Int64 (Vector Text)
+selectKnownThreadIdsByAccountStmt =
+  [TH.vectorStatement|
+    select
+      c.vendor_thread_id :: text
+    from chat.conversation c
+    where c.account_fk = $1 :: int8
+  |]
+
+selectKnownThreadWatermarksByAccountStmt :: Statement Int64 (Vector (Text, Maybe UTCTime))
+selectKnownThreadWatermarksByAccountStmt =
+  [TH.vectorStatement|
+    select
+      c.vendor_thread_id :: text,
+      c.remote_updated_at :: timestamptz?
+    from chat.conversation c
+    where c.account_fk = $1 :: int8
   |]
 
 selectConversationOverviewsStmt :: Statement () (Vector ConvOverviewTuple)

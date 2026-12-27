@@ -60,7 +60,16 @@ import Collector.Orchestration.DaemonLoop
   ( DaemonHandle (..)
   , computeCycleDelayMs
   , isShutdownRequested
+  , newDaemonHandle
   , sleepInterruptibleMs
+  )
+import Collector.Vendors.Google.AiMode.Sync
+  ( AiModeAccountRun (..)
+  , syncAiModeAccount
+  )
+import Collector.Vendors.OpenAI.ChatGPT.Sync
+  ( OpenAiAccountRun (..)
+  , syncOpenAiAccount
   )
 import qualified DB.Opers as Dbo
 import Data.Aeson (object, (.=))
@@ -73,6 +82,7 @@ import System.IO (BufferMode (LineBuffering), hSetBuffering, stdout)
 
 data AccountSyncSummary
   = AccountSyncOk ChatAccountRow UpsertReport (Maybe VaultReceipt)
+  | AccountSyncBatchOk ChatAccountRow SyncRunCounts
   | AccountSyncFailed ChatAccountRow Text
   deriving stock (Eq, Show)
 
@@ -101,7 +111,84 @@ syncRegisteredAccount ::
   (VendorId -> VendorDriver) ->
   ChatAccountRow ->
   IO AccountSyncSummary
-syncRegisteredAccount pool baseBrowserCfg mbS3Conn resolveDriver acct = do
+syncRegisteredAccount pool baseBrowserCfg mbS3Conn resolveDriver acct =
+  syncRegisteredAccountWithPacing Nothing pool baseBrowserCfg mbS3Conn 1500 resolveDriver acct
+
+syncRegisteredAccountWithPacing ::
+  Maybe DaemonHandle ->
+  Pool ->
+  BrowserConfig ->
+  Maybe S3Conn ->
+  Int ->
+  (VendorId -> VendorDriver) ->
+  ChatAccountRow ->
+  IO AccountSyncSummary
+syncRegisteredAccountWithPacing mbHandle pool baseBrowserCfg mbS3Conn pacingMs resolveDriver acct
+  | acct.carVendor == GoogleAiMode = do
+      startedAt <- getCurrentTime
+      eiRunUid <- startSyncRun pool acct.carUid startedAt
+      case eiRunUid of
+        Left stErr ->
+          pure (AccountSyncFailed acct (renderStoreError stErr))
+        Right runUid -> do
+          h <-
+            case mbHandle of
+              Just existing -> pure existing
+              Nothing -> newDaemonHandle
+          eiRun <- syncAiModeAccount h pool baseBrowserCfg mbS3Conn pacingMs acct
+          finishedAt <- getCurrentTime
+          case eiRun of
+            Left (SyncAuthRequired _ reason) -> do
+              _ <- recordAccountPollFailure pool acct.carUid AcctAuthRequired reason finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeAuthRequired zeroSyncRunCounts (Just reason)
+              pure (AccountSyncFailed acct ("AUTH REQUIRED: " <> reason))
+            Left syncErr -> do
+              let errTxt = renderSyncError syncErr
+                  runOutcome =
+                    case syncErr of
+                      SyncCdpError _ -> OutcomeCdpError
+                      SyncAuthRequired _ _ -> OutcomeAuthRequired
+                      SyncDriverError _ _ -> OutcomeDriverError
+              _ <- recordAccountPollFailure pool acct.carUid acct.carAuthStatus errTxt finishedAt
+              _ <- finishSyncRun pool runUid finishedAt runOutcome zeroSyncRunCounts (Just errTxt)
+              pure (AccountSyncFailed acct errTxt)
+            Right aiRun -> do
+              _ <- recordAccountPollOk pool acct.carUid finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeOk aiRun.amarCounts aiRun.amarFirstNonFatalError
+              pure (AccountSyncBatchOk acct aiRun.amarCounts)
+  | acct.carVendor == OpenAiChatGpt = do
+      startedAt <- getCurrentTime
+      eiRunUid <- startSyncRun pool acct.carUid startedAt
+      case eiRunUid of
+        Left stErr ->
+          pure (AccountSyncFailed acct (renderStoreError stErr))
+        Right runUid -> do
+          h <-
+            case mbHandle of
+              Just existing -> pure existing
+              Nothing -> newDaemonHandle
+          eiRun <- syncOpenAiAccount h pool baseBrowserCfg mbS3Conn pacingMs acct
+          finishedAt <- getCurrentTime
+          case eiRun of
+            Left (SyncAuthRequired _ reason) -> do
+              _ <- recordAccountPollFailure pool acct.carUid AcctAuthRequired reason finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeAuthRequired zeroSyncRunCounts (Just reason)
+              pure (AccountSyncFailed acct ("AUTH REQUIRED: " <> reason))
+            Left syncErr -> do
+              let errTxt = renderSyncError syncErr
+                  runOutcome =
+                    case syncErr of
+                      SyncCdpError _ -> OutcomeCdpError
+                      SyncAuthRequired _ _ -> OutcomeAuthRequired
+                      SyncDriverError _ _ -> OutcomeDriverError
+              _ <- recordAccountPollFailure pool acct.carUid acct.carAuthStatus errTxt finishedAt
+              _ <- finishSyncRun pool runUid finishedAt runOutcome zeroSyncRunCounts (Just errTxt)
+              pure (AccountSyncFailed acct errTxt)
+            Right oaiRun -> do
+              _ <- recordAccountPollOk pool acct.carUid finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeOk oaiRun.oaarCounts oaiRun.oaarFirstNonFatalError
+              pure (AccountSyncBatchOk acct oaiRun.oaarCounts)
+  | otherwise = do
   startedAt <- getCurrentTime
   eiRunUid <- startSyncRun pool acct.carUid startedAt
   case eiRunUid of
@@ -256,7 +343,7 @@ syncAccountsBatch handle pool browserCfg mbS3Conn pacingMs resolveDriver mbSelec
       if halted
         then pure []
         else do
-          summary <- syncRegisteredAccount pool browserCfg mbS3Conn resolveDriver acct
+          summary <- syncRegisteredAccountWithPacing (Just handle) pool browserCfg mbS3Conn pacingMs resolveDriver acct
           case rest of
             [] -> pure [summary]
             _ -> do
@@ -362,6 +449,21 @@ renderAccountSyncSummary summary =
         <> T.pack (show rep.urArchivedMessages)
         <> ")"
         <> maybe "" (\vr -> " rawS3=" <> T.pack (show vr.vrOutcome)) mbVr
+    AccountSyncBatchOk acct counts ->
+      "[OK] account="
+        <> acct.carLabel
+        <> " ("
+        <> vendorSlug acct.carVendor
+        <> ", uid="
+        <> T.pack (show acct.carUid)
+        <> ") discovered="
+        <> T.pack (show counts.srcDiscovered)
+        <> " inserted="
+        <> T.pack (show counts.srcInserted)
+        <> " updated="
+        <> T.pack (show counts.srcUpdated)
+        <> " skipped="
+        <> T.pack (show counts.srcSkipped)
     AccountSyncFailed acct reason ->
       "[FAIL] account="
         <> acct.carLabel

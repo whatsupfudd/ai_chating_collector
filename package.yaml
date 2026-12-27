@@ -1,5 +1,5 @@
 name:                collector
-version:             0.1.2.4
+version:             0.1.4.0
 github:              "hugdro/collector"
 license:             BSD3
 author:              "Hugo DesRosiers"
@@ -14,6 +14,8 @@ extra-source-files:
 - ci/integrate_02b.hs
 - ci/integrate_02c.hs
 - ci/integrate_02d.hs
+- ci/integrate_03.hs
+- ci/integrate_04.hs
 - Support/001_chat_core.sql
 - examples/config.yaml
 

@@ -4,6 +4,8 @@ import qualified Wd02a
 import qualified Wd02b
 import qualified Wd02c
 import qualified Wd02d
+import qualified Wd03
+import qualified Wd04
 
 main :: IO ()
 main = hspec $ do
@@ -12,3 +14,5 @@ main = hspec $ do
   Wd02b.tests
   Wd02c.tests
   Wd02d.tests
+  Wd03.tests
+  Wd04.tests

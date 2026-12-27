@@ -2,6 +2,8 @@ module Collector.Infra.Store.ConvRepo
   ( upsertConversation
   , loadConversation
   , loadConversationByUid
+  , listKnownThreadIdsByAccount
+  , listKnownThreadWatermarksByAccount
   , listConversationOverviews
   , listMessageRevisions
   , countConversationHeaderRevisions
@@ -47,6 +49,8 @@ import Control.Monad (forM, forM_)
 import qualified Data.ByteString as BS
 import Data.Int (Int64)
 import qualified Data.Map.Strict as Map
+import Data.Set (Set)
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (UTCTime, getCurrentTime)
@@ -446,6 +450,20 @@ decodeAndGroupBlocks rows = do
           Map.empty
           (reverse pairs)
   Right revMap
+
+listKnownThreadIdsByAccount :: Pool -> Int64 -> IO (Either StoreError (Set Text))
+listKnownThreadIdsByAccount pool accountUid = do
+  eiVec <- use pool (Ses.statement accountUid St.selectKnownThreadIdsByAccountStmt)
+  pure $ case eiVec of
+    Left uErr -> Left (fromUsage uErr)
+    Right vec -> Right (Set.fromList (V.toList vec))
+
+listKnownThreadWatermarksByAccount :: Pool -> Int64 -> IO (Either StoreError (Map.Map Text (Maybe UTCTime)))
+listKnownThreadWatermarksByAccount pool accountUid = do
+  eiVec <- use pool (Ses.statement accountUid St.selectKnownThreadWatermarksByAccountStmt)
+  pure $ case eiVec of
+    Left uErr -> Left (fromUsage uErr)
+    Right vec -> Right (Map.fromList (V.toList vec))
 
 listConversationOverviews ::
   Pool ->

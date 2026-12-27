@@ -37,6 +37,8 @@ runWithOptions cliOptions fileOptions = do
             Opt.AccountCmd aOpts -> Cmd.accountCmd aOpts
             Opt.QualifyDbCmd qdOpts -> Cmd.qualifyDbCmd qdOpts
             Opt.QualifyStorageCmd qstOpts -> Cmd.qualifyStorageCmd qstOpts
+            Opt.QualifyAiModeCmd qaOpts -> Cmd.qualifyAiModeCmd qaOpts
+            Opt.QualifyOpenAiCmd qoOpts -> Cmd.qualifyOpenAiCmd qoOpts
       rtOptions <- Opt.mergeOptions cliOptions fileOptions envOptions
       result <- cmdExecutor rtOptions
       -- TODO: return a properly kind of conclusion.

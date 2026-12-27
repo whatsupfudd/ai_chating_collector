@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD02-D — S3 raw vault (minio-hs) & dual-store PostgreSQL/S3 integration (0.1.2.4).**
+**Development increment: COL-WD04 — OpenAI ChatGPT end-to-end incremental ingestion (0.1.4.0).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -39,4 +39,14 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml qualify-storage --apply-schema
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md), [docs/COL-WD02A.md](docs/COL-WD02A.md), [docs/COL-WD02B.md](docs/COL-WD02B.md), [docs/COL-WD02C.md](docs/COL-WD02C.md), and [docs/COL-WD02D.md](docs/COL-WD02D.md) for architecture and validation details.
+7. Qualify Google Search AI Mode extraction, S3 archival, and incremental updates:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-aimode --apply-schema
+   ```
+
+8. Qualify OpenAI ChatGPT extraction, watermark skipping, and branch-switch archival:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-openai --apply-schema
+   ```
+
+See [docs/COL-WD01.md](docs/COL-WD01.md) through [docs/COL-WD04.md](docs/COL-WD04.md) for architecture and validation details.

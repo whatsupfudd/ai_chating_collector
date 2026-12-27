@@ -8,6 +8,8 @@ module Commands  (
   , module Commands.Account
   , module Commands.QualifyDb
   , module Commands.QualifyStorage
+  , module Commands.QualifyAiMode
+  , module Commands.QualifyOpenAi
  )
 where
 
@@ -20,4 +22,6 @@ import Commands.QualifySchema
 import Commands.Account
 import Commands.QualifyDb
 import Commands.QualifyStorage
+import Commands.QualifyAiMode
+import Commands.QualifyOpenAi
 

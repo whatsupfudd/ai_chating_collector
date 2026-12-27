@@ -8,6 +8,12 @@ and this project adheres to the
 
 ## Unreleased
 
+## 0.1.4.0 - 2026-12-27
+- COL-WD04: OpenAI ChatGPT end-to-end incremental ingestion (V1 mapping & V2 paginated FollowConv wire parser, active-branch DAG linearizer, heterogeneous multimodal/thoughts/code/tool block mapping, zero-navigation remote update_time watermark skip, branch_switched delta archival, and live 3-pass qualify-openai gate).
+
+## 0.1.3.0 - 2026-12-27
+- COL-WD03: Google Search AI Mode end-to-end ingestion (recovered HTML/wire/GFM/LaTeX engine from single/Logic/Ingest.hs, Chromium sidebar discovery & wire+DOM capture, content-addressed S3 raw .ndjson archival, structured BlockSources extraction, top-K + unseen incremental sync, and live 3-pass qualify-aimode gate).
+
 ## 0.1.2.4 - 2026-12-27
 - COL-WD02-D: FUDD minio-hs S3 raw storage (S3.S3Ops), content-addressed S3 + PostgreSQL RawVault with pre-upload SHA-256 deduplication and readback integrity verification, dual-store daemon sync wiring, and live end-to-end storage qualification (qualify-storage).
 

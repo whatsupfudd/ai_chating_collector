@@ -75,7 +75,7 @@ syncOnceCmd cliOpts rtOpts = do
               putStrLn "@[syncOnceCmd/DB] 0 enabled accounts matched."
             Right summaries -> do
               mapM_ (putStrLn . T.unpack . renderAccountSyncSummary) summaries
-              let anyFailed = any (\s -> case s of AccountSyncFailed _ _ -> True; AccountSyncOk {} -> False) summaries
+              let anyFailed = any (\s -> case s of AccountSyncFailed _ _ -> True; AccountSyncOk {} -> False; AccountSyncBatchOk {} -> False) summaries
               when anyFailed exitFailure
     else if null targets
     then do

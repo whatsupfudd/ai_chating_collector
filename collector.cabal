@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           collector
-version:        0.1.2.4
+version:        0.1.4.0
 description:    Please see the README on GitHub at <https://github.com/hugdro/collector#readme>
 homepage:       https://github.com/hugdro/collector#readme
 bug-reports:    https://github.com/hugdro/collector/issues
@@ -23,6 +23,8 @@ extra-source-files:
     ci/integrate_02b.hs
     ci/integrate_02c.hs
     ci/integrate_02d.hs
+    ci/integrate_03.hs
+    ci/integrate_04.hs
     Support/001_chat_core.sql
     examples/config.yaml
 
@@ -41,6 +43,9 @@ library
       Collector.Infra.Browser.Endpoint
       Collector.Infra.Browser.Launcher
       Collector.Infra.Browser.TabSession
+      Collector.Infra.Html.DomAst
+      Collector.Infra.Html.Markdown
+      Collector.Infra.Html.WireDecode
       Collector.Infra.Store.AccountRepo
       Collector.Infra.Store.ConvRepo
       Collector.Infra.Store.DeltaPlan
@@ -52,13 +57,24 @@ library
       Collector.Orchestration.AccountSync
       Collector.Orchestration.DaemonLoop
       Collector.Test.FixtureServer
+      Collector.Vendors.Google.AiMode.Decoder
+      Collector.Vendors.Google.AiMode.Driver
+      Collector.Vendors.Google.AiMode.Sync
+      Collector.Vendors.Google.AiMode.Types
+      Collector.Vendors.OpenAI.ChatGPT.Driver
+      Collector.Vendors.OpenAI.ChatGPT.Linearizer
+      Collector.Vendors.OpenAI.ChatGPT.Sync
+      Collector.Vendors.OpenAI.ChatGPT.Types
+      Collector.Vendors.OpenAI.ChatGPT.WireParser
       Collector.Vendors.Probe.Driver
       Commands
       Commands.Account
       Commands.Daemon
       Commands.Help
       Commands.Qualify
+      Commands.QualifyAiMode
       Commands.QualifyDb
+      Commands.QualifyOpenAi
       Commands.QualifySchema
       Commands.QualifyStorage
       Commands.SyncOnce
@@ -207,6 +223,8 @@ test-suite collector-test
       Wd02b
       Wd02c
       Wd02d
+      Wd03
+      Wd04
       Paths_collector
   hs-source-dirs:
       test

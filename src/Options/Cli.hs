@@ -105,6 +105,20 @@ data QualifyStorageCliOpts = QualifyStorageCliOpts {
   }
   deriving stock (Show)
 
+data QualifyAiModeCliOpts = QualifyAiModeCliOpts {
+    ndjsonFileQAO :: Maybe FilePath
+  , sqlFileQAO :: FilePath
+  , applySchemaQAO :: Bool
+  , skipS3QAO :: Bool
+  , cdpHostQAO :: Maybe Text
+  , cdpPortQAO :: Maybe Int
+  , autoLaunchQAO :: Bool
+  , fixtureHostQAO :: Maybe Text
+  , fixtureBindQAO :: Maybe Text
+  , fixturePortQAO :: Maybe Int
+  }
+  deriving stock (Show)
+
 data Command =
   HelpCmd
   | VersionCmd
@@ -115,6 +129,22 @@ data Command =
   | AccountCmd AccountSubCmd
   | QualifyDbCmd QualifyDbCliOpts
   | QualifyStorageCmd QualifyStorageCliOpts
+  | QualifyAiModeCmd QualifyAiModeCliOpts
+  | QualifyOpenAiCmd QualifyOpenAiCliOpts
+  deriving stock (Show)
+
+data QualifyOpenAiCliOpts = QualifyOpenAiCliOpts {
+    jsonFileQOAI :: Maybe FilePath
+  , sqlFileQOAI :: FilePath
+  , applySchemaQOAI :: Bool
+  , skipS3QOAI :: Bool
+  , cdpHostQOAI :: Maybe Text
+  , cdpPortQOAI :: Maybe Int
+  , autoLaunchQOAI :: Bool
+  , fixtureHostQOAI :: Maybe Text
+  , fixtureBindQOAI :: Maybe Text
+  , fixturePortQOAI :: Maybe Int
+  }
   deriving stock (Show)
 
 {- HERE: Additional structures for holding new command parameters:
@@ -191,6 +221,8 @@ commandDefs =
       , ("account", accountOptsP, "Manage registered vendor chat accounts in PostgreSQL (chat.account).")
       , ("qualify-db", qualifyDbOptsP, "Qualify live PostgreSQL repositories and non-alternating sequence delta storage.")
       , ("qualify-storage", qualifyStorageOptsP, "Qualify minio-hs S3 raw vault, SHA-256 deduplication, and dual S3/PostgreSQL persistence.")
+      , ("qualify-aimode", qualifyAiModeOptsP, "Qualify Google Search AI Mode extraction, S3 archival, and incremental updates.")
+      , ("qualify-openai", qualifyOpenAiOptsP, "Qualify OpenAI ChatGPT extraction, watermark skipping, and branch-switch archival.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -287,6 +319,36 @@ qualifyStorageOptsP =
       <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
       <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running dual-store qualification.")
       <*> switch (long "skip-cdp" <> help "Qualify S3 + PostgreSQL vault and deduplication without requiring a live Chromium CDP target.")
+      <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
+      <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
+      <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))
+
+qualifyAiModeOptsP :: Parser Command
+qualifyAiModeOptsP =
+  fmap QualifyAiModeCmd $
+    QualifyAiModeCliOpts
+      <$> optional (strOption (long "ndjson" <> metavar "FILE" <> help "Offline mode: verify decoding against a captured AI Mode .ndjson file."))
+      <*> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
+      <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running live qualification.")
+      <*> switch (long "skip-s3" <> help "Run live CDP -> PostgreSQL AI Mode qualification without S3 uploads.")
+      <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
+      <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
+      <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
+      <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
+      <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
+      <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))
+
+qualifyOpenAiOptsP :: Parser Command
+qualifyOpenAiOptsP =
+  fmap QualifyOpenAiCmd $
+    QualifyOpenAiCliOpts
+      <$> optional (strOption (long "json" <> metavar "FILE" <> help "Offline mode: verify decoding against a single OpenAI conversation JSON or conversations.json export."))
+      <*> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
+      <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running live qualification.")
+      <*> switch (long "skip-s3" <> help "Run live CDP -> PostgreSQL OpenAI qualification without S3 uploads.")
       <*> optional (strOption (long "cdp-host" <> metavar "HOST" <> help "Override Chromium remote debugging host (Host_B IP or hostname)."))
       <*> optional (option auto (long "cdp-port" <> metavar "PORT" <> help "Override Chromium remote debugging port."))
       <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
