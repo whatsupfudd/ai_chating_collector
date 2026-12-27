@@ -10,6 +10,7 @@ module Commands  (
   , module Commands.QualifyStorage
   , module Commands.QualifyAiMode
   , module Commands.QualifyOpenAi
+  , module Commands.QualifyClaude
  )
 where
 
@@ -24,4 +25,5 @@ import Commands.QualifyDb
 import Commands.QualifyStorage
 import Commands.QualifyAiMode
 import Commands.QualifyOpenAi
+import Commands.QualifyClaude
 

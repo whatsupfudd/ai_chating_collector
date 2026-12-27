@@ -67,6 +67,10 @@ import Collector.Vendors.Google.AiMode.Sync
   ( AiModeAccountRun (..)
   , syncAiModeAccount
   )
+import Collector.Vendors.Anthropic.Claude.Sync
+  ( ClaudeAccountRun (..)
+  , syncClaudeAccount
+  )
 import Collector.Vendors.OpenAI.ChatGPT.Sync
   ( OpenAiAccountRun (..)
   , syncOpenAiAccount
@@ -188,6 +192,38 @@ syncRegisteredAccountWithPacing mbHandle pool baseBrowserCfg mbS3Conn pacingMs r
               _ <- recordAccountPollOk pool acct.carUid finishedAt
               _ <- finishSyncRun pool runUid finishedAt OutcomeOk oaiRun.oaarCounts oaiRun.oaarFirstNonFatalError
               pure (AccountSyncBatchOk acct oaiRun.oaarCounts)
+  | acct.carVendor == AnthropicClaude = do
+      startedAt <- getCurrentTime
+      eiRunUid <- startSyncRun pool acct.carUid startedAt
+      case eiRunUid of
+        Left stErr ->
+          pure (AccountSyncFailed acct (renderStoreError stErr))
+        Right runUid -> do
+          h <-
+            case mbHandle of
+              Just existing -> pure existing
+              Nothing -> newDaemonHandle
+          eiRun <- syncClaudeAccount h pool baseBrowserCfg mbS3Conn pacingMs acct
+          finishedAt <- getCurrentTime
+          case eiRun of
+            Left (SyncAuthRequired _ reason) -> do
+              _ <- recordAccountPollFailure pool acct.carUid AcctAuthRequired reason finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeAuthRequired zeroSyncRunCounts (Just reason)
+              pure (AccountSyncFailed acct ("AUTH REQUIRED: " <> reason))
+            Left syncErr -> do
+              let errTxt = renderSyncError syncErr
+                  runOutcome =
+                    case syncErr of
+                      SyncCdpError _ -> OutcomeCdpError
+                      SyncAuthRequired _ _ -> OutcomeAuthRequired
+                      SyncDriverError _ _ -> OutcomeDriverError
+              _ <- recordAccountPollFailure pool acct.carUid acct.carAuthStatus errTxt finishedAt
+              _ <- finishSyncRun pool runUid finishedAt runOutcome zeroSyncRunCounts (Just errTxt)
+              pure (AccountSyncFailed acct errTxt)
+            Right clRun -> do
+              _ <- recordAccountPollOk pool acct.carUid finishedAt
+              _ <- finishSyncRun pool runUid finishedAt OutcomeOk clRun.carCounts clRun.carFirstNonFatalError
+              pure (AccountSyncBatchOk acct clRun.carCounts)
   | otherwise = do
   startedAt <- getCurrentTime
   eiRunUid <- startSyncRun pool acct.carUid startedAt

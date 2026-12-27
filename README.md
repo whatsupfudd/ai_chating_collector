@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD04 — OpenAI ChatGPT end-to-end incremental ingestion (0.1.4.0).**
+**Development increment: COL-WD05 — Anthropic Claude end-to-end incremental ingestion (0.1.5.0).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -49,4 +49,9 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml qualify-openai --apply-schema
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md) through [docs/COL-WD04.md](docs/COL-WD04.md) for architecture and validation details.
+9. Qualify Anthropic Claude extraction, ISO watermark skipping, and branch-switch archival:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-claude --apply-schema
+   ```
+
+See [docs/COL-WD01.md](docs/COL-WD01.md) through [docs/COL-WD05.md](docs/COL-WD05.md) for architecture and validation details.

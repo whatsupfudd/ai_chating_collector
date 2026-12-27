@@ -8,6 +8,9 @@ and this project adheres to the
 
 ## Unreleased
 
+## 0.1.5.0 - 2026-12-27
+- COL-WD05: Anthropic Claude end-to-end incremental ingestion (organization & chat_conversations discovery, sentinel root UUID normalization, branched chat_messages tree linearizer, thinking/Artifact/tool/attachment block mapping, S3 CaptureClaudeJson archival, zero-navigation ISO updated_at skip, and live 3-pass qualify-claude gate).
+
 ## 0.1.4.0 - 2026-12-27
 - COL-WD04: OpenAI ChatGPT end-to-end incremental ingestion (V1 mapping & V2 paginated FollowConv wire parser, active-branch DAG linearizer, heterogeneous multimodal/thoughts/code/tool block mapping, zero-navigation remote update_time watermark skip, branch_switched delta archival, and live 3-pass qualify-openai gate).
 

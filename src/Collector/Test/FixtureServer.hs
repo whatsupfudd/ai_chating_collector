@@ -10,6 +10,9 @@ module Collector.Test.FixtureServer
   , expectedFixtureConversationId
   , expectedOaiThread1Uuid
   , expectedOaiThread2Uuid
+  , expectedClaudeOrgUuid
+  , expectedClaudeThread1Uuid
+  , expectedClaudeThread2Uuid
   ) where
 
 import Collector.Infra.Browser.Endpoint (FixturePlan (..), formatUrlHost)
@@ -44,6 +47,15 @@ expectedOaiThread1Uuid = "11111111-4444-4bbb-8ccc-000000000001"
 
 expectedOaiThread2Uuid :: Text
 expectedOaiThread2Uuid = "22222222-4444-4bbb-8ccc-000000000002"
+
+expectedClaudeOrgUuid :: Text
+expectedClaudeOrgUuid = "org-0000-4444-8888-000000000001"
+
+expectedClaudeThread1Uuid :: Text
+expectedClaudeThread1Uuid = "aaaaaaaa-4444-4bbb-8ccc-000000000001"
+
+expectedClaudeThread2Uuid :: Text
+expectedClaudeThread2Uuid = "bbbbbbbb-4444-4bbb-8ccc-000000000002"
 
 withFixtureServer :: (Int -> IO a) -> IO a
 withFixtureServer action =
@@ -225,6 +237,42 @@ fixtureAppWithRev revVar req respond =
             if convUuid == expectedOaiThread2Uuid
               then openAiThread2V2Json
               else openAiThread1V1Json rev
+      respond $
+        responseLBS
+          status200
+          [(hContentType, "application/json; charset=utf-8")]
+          bodyJson
+    ["claude", "app"] ->
+      respond $
+        responseLBS
+          status200
+          [(hContentType, "text/html; charset=utf-8")]
+          (BL.fromStrict (TE.encodeUtf8 claudeAppHtml))
+    ["chat", convUuid] ->
+      respond $
+        responseLBS
+          status200
+          [(hContentType, "text/html; charset=utf-8")]
+          (BL.fromStrict (TE.encodeUtf8 (claudeThreadPageHtml convUuid)))
+    ["api", "organizations"] ->
+      respond $
+        responseLBS
+          status200
+          [(hContentType, "application/json; charset=utf-8")]
+          (encode [object ["uuid" .= expectedClaudeOrgUuid, "name" .= ("FUDD Org" :: Text)]])
+    ["api", "organizations", _orgId, "chat_conversations"] -> do
+      rev <- atomically (readTVar revVar)
+      respond $
+        responseLBS
+          status200
+          [(hContentType, "application/json; charset=utf-8")]
+          (claudeConversationsListJson rev)
+    ["api", "organizations", _orgId, "chat_conversations", convUuid] -> do
+      rev <- atomically (readTVar revVar)
+      let bodyJson =
+            if convUuid == expectedClaudeThread2Uuid
+              then claudeThread2Json
+              else claudeThread1Json rev
       respond $
         responseLBS
           status200
@@ -562,6 +610,166 @@ openAiThread2V2Json =
                  , "create_time" .= (1766700190.0 :: Double)
                  , "content" .= object ["content_type" .= ("text" :: Text), "parts" .= (["Use Pc.idlenessTimeout for idle connections."] :: [Text])]
                  , "metadata" .= object ["parent_id" .= ("v2-m1" :: Text)]
+                 ]
+             ]
+      ]
+
+claudeAppHtml :: Text
+claudeAppHtml =
+  T.unlines
+    [ "<!DOCTYPE html>"
+    , "<html>"
+    , "<head><meta charset='utf-8'><title>Claude Fixture</title></head>"
+    , "<body>"
+    , "  <main id='claude-root'><p>Loading Claude organizations...</p></main>"
+    , "  <script>"
+    , "    (async () => {"
+    , "      const orgRes = await fetch('/api/organizations');"
+    , "      const orgs = await orgRes.json();"
+    , "      const orgId = orgs[0].uuid;"
+    , "      const listRes = await fetch('/api/organizations/' + orgId + '/chat_conversations');"
+    , "      const items = await listRes.json();"
+    , "      document.getElementById('claude-root').textContent = 'Loaded ' + items.length + ' Claude threads';"
+    , "    })();"
+    , "  </script>"
+    , "</body>"
+    , "</html>"
+    ]
+
+claudeThreadPageHtml :: Text -> Text
+claudeThreadPageHtml convUuid =
+  T.unlines
+    [ "<!DOCTYPE html>"
+    , "<html>"
+    , "<head><meta charset='utf-8'><title>Claude Thread Fixture</title></head>"
+    , "<body>"
+    , "  <main id='claude-thread'><p>Loading Claude thread...</p></main>"
+    , "  <script>"
+    , "    (async () => {"
+    , "      const res = await fetch('/api/organizations/" <> expectedClaudeOrgUuid <> "/chat_conversations/" <> convUuid <> "?tree=True&rendering_mode=messages&render_all_tools=true');"
+    , "      const data = await res.json();"
+    , "      document.getElementById('claude-thread').textContent = data.name || 'Loaded';"
+    , "    })();"
+    , "  </script>"
+    , "</body>"
+    , "</html>"
+    ]
+
+claudeConversationsListJson :: Int -> BL.ByteString
+claudeConversationsListJson rev =
+  let t1Updated :: Text
+      t1Updated = if rev >= 2 then "2026-12-27T10:15:00Z" else "2026-12-27T10:05:00Z"
+   in encode
+        [ object
+            [ "uuid" .= expectedClaudeThread1Uuid
+            , "name" .= ("Claude Artifact & Branching Test" :: Text)
+            , "created_at" .= ("2026-12-27T10:00:00Z" :: Text)
+            , "updated_at" .= t1Updated
+            ]
+        , object
+            [ "uuid" .= expectedClaudeThread2Uuid
+            , "name" .= ("Claude Unchanged Thread" :: Text)
+            , "created_at" .= ("2026-12-27T09:00:00Z" :: Text)
+            , "updated_at" .= ("2026-12-27T09:02:00Z" :: Text)
+            ]
+        ]
+
+claudeThread1Json :: Int -> BL.ByteString
+claudeThread1Json rev =
+  let activeLeaf :: Text
+      activeLeaf = if rev >= 2 then "cl-m2-retry" else "cl-m2-orig"
+      updAt :: Text
+      updAt = if rev >= 2 then "2026-12-27T10:15:00Z" else "2026-12-27T10:05:00Z"
+   in encode $
+        object
+          [ "uuid" .= expectedClaudeThread1Uuid
+          , "name" .= ("Claude Artifact & Branching Test" :: Text)
+          , "created_at" .= ("2026-12-27T10:00:00Z" :: Text)
+          , "updated_at" .= updAt
+          , "current_leaf_message_uuid" .= activeLeaf
+          , "chat_messages"
+              .= [ object
+                     [ "uuid" .= ("cl-m1" :: Text)
+                     , "parent_message_uuid" .= ("00000000-0000-4000-8000-000000000000" :: Text)
+                     , "sender" .= ("human" :: Text)
+                     , "text" .= ("Generate a PostgreSQL view artifact for collector." :: Text)
+                     , "created_at" .= ("2026-12-27T10:00:05Z" :: Text)
+                     , "updated_at" .= ("2026-12-27T10:00:05Z" :: Text)
+                     , "attachments"
+                         .= [ object
+                                [ "file_name" .= ("schema_notes.txt" :: Text)
+                                , "file_type" .= ("text/plain" :: Text)
+                                , "file_size" .= (42 :: Int)
+                                , "extracted_content" .= ("Use chat.v_conversation_overview" :: Text)
+                                ]
+                            ]
+                     ]
+                 , object
+                     [ "uuid" .= ("cl-m2-orig" :: Text)
+                     , "parent_message_uuid" .= ("cl-m1" :: Text)
+                     , "sender" .= ("assistant" :: Text)
+                     , "text" .= ("" :: Text)
+                     , "created_at" .= ("2026-12-27T10:01:00Z" :: Text)
+                     , "updated_at" .= ("2026-12-27T10:01:00Z" :: Text)
+                     , "content"
+                         .= [ object
+                                [ "type" .= ("thinking" :: Text)
+                                , "summary" .= ("Designing overview SQL" :: Text)
+                                , "thinking" .= ("Joining chat.conversation with chat.account." :: Text)
+                                ]
+                            , object
+                                [ "type" .= ("tool_use" :: Text)
+                                , "id" .= ("tu-art-1" :: Text)
+                                , "name" .= ("artifacts" :: Text)
+                                , "input"
+                                    .= object
+                                      [ "id" .= ("overview-sql" :: Text)
+                                      , "title" .= ("Overview View SQL" :: Text)
+                                      , "language" .= ("sql" :: Text)
+                                      , "type" .= ("application/vnd.ant.code" :: Text)
+                                      , "content" .= ("CREATE VIEW chat.v_overview AS SELECT * FROM chat.conversation;" :: Text)
+                                      ]
+                                ]
+                            , object
+                                [ "type" .= ("text" :: Text)
+                                , "text" .= ("Created the overview SQL artifact." :: Text)
+                                ]
+                            ]
+                     ]
+                 , object
+                     [ "uuid" .= ("cl-m2-retry" :: Text)
+                     , "parent_message_uuid" .= ("cl-m1" :: Text)
+                     , "sender" .= ("assistant" :: Text)
+                     , "text" .= ("Regenerated concise SQL view response." :: Text)
+                     , "created_at" .= ("2026-12-27T10:14:55Z" :: Text)
+                     , "updated_at" .= ("2026-12-27T10:14:55Z" :: Text)
+                     ]
+                 ]
+          ]
+
+claudeThread2Json :: BL.ByteString
+claudeThread2Json =
+  encode $
+    object
+      [ "uuid" .= expectedClaudeThread2Uuid
+      , "name" .= ("Claude Unchanged Thread" :: Text)
+      , "created_at" .= ("2026-12-27T09:00:00Z" :: Text)
+      , "updated_at" .= ("2026-12-27T09:02:00Z" :: Text)
+      , "current_leaf_message_uuid" .= ("cl2-m2" :: Text)
+      , "chat_messages"
+          .= [ object
+                 [ "uuid" .= ("cl2-m1" :: Text)
+                 , "parent_message_uuid" .= ("00000000-0000-4000-8000-000000000000" :: Text)
+                 , "sender" .= ("human" :: Text)
+                 , "text" .= ("Quick check" :: Text)
+                 , "created_at" .= ("2026-12-27T09:00:10Z" :: Text)
+                 ]
+             , object
+                 [ "uuid" .= ("cl2-m2" :: Text)
+                 , "parent_message_uuid" .= ("cl2-m1" :: Text)
+                 , "sender" .= ("assistant" :: Text)
+                 , "text" .= ("All systems nominal." :: Text)
+                 , "created_at" .= ("2026-12-27T09:01:50Z" :: Text)
                  ]
              ]
       ]

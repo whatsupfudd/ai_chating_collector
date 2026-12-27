@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           collector
-version:        0.1.4.0
+version:        0.1.5.0
 description:    Please see the README on GitHub at <https://github.com/hugdro/collector#readme>
 homepage:       https://github.com/hugdro/collector#readme
 bug-reports:    https://github.com/hugdro/collector/issues
@@ -25,6 +25,7 @@ extra-source-files:
     ci/integrate_02d.hs
     ci/integrate_03.hs
     ci/integrate_04.hs
+    ci/integrate_05.hs
     Support/001_chat_core.sql
     examples/config.yaml
 
@@ -57,6 +58,11 @@ library
       Collector.Orchestration.AccountSync
       Collector.Orchestration.DaemonLoop
       Collector.Test.FixtureServer
+      Collector.Vendors.Anthropic.Claude.Driver
+      Collector.Vendors.Anthropic.Claude.Linearizer
+      Collector.Vendors.Anthropic.Claude.Sync
+      Collector.Vendors.Anthropic.Claude.Types
+      Collector.Vendors.Anthropic.Claude.WireParser
       Collector.Vendors.Google.AiMode.Decoder
       Collector.Vendors.Google.AiMode.Driver
       Collector.Vendors.Google.AiMode.Sync
@@ -73,6 +79,7 @@ library
       Commands.Help
       Commands.Qualify
       Commands.QualifyAiMode
+      Commands.QualifyClaude
       Commands.QualifyDb
       Commands.QualifyOpenAi
       Commands.QualifySchema
@@ -225,6 +232,7 @@ test-suite collector-test
       Wd02d
       Wd03
       Wd04
+      Wd05
       Paths_collector
   hs-source-dirs:
       test
