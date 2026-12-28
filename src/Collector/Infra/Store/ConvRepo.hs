@@ -45,7 +45,7 @@ import Collector.Infra.Store.Types
   , UpsertOutcome (..)
   , UpsertReport (..)
   )
-import Control.Monad (forM, forM_)
+import Control.Monad (forM, forM_, when)
 import qualified Data.ByteString as BS
 import Data.Int (Int64)
 import qualified Data.Map.Strict as Map
@@ -153,6 +153,7 @@ upsertConversationTx accountUid mbRawFk now normConv = do
             , now
             )
             St.touchConversationSyncedStmt
+          backfillRemoteTimesTx existing nc
           pure . Right $
             UpsertReport
               { urConversationUid = existing.pcUid
@@ -226,6 +227,7 @@ upsertConversationTx accountUid mbRawFk now normConv = do
             , now
             )
             St.updateConversationHeaderStmt
+          backfillRemoteTimesTx ex nc
 
           pure . Right $
             UpsertReport
@@ -241,6 +243,24 @@ upsertConversationTx accountUid mbRawFk now normConv = do
   where
     whenTailPresent [] _ = pure ()
     whenTailPresent (_ : _) act = act
+
+backfillRemoteTimesTx :: PersistedConversation -> NormalizedConversation -> Tx.Transaction ()
+backfillRemoteTimesTx existing nc = do
+  let c = nc.ncConversation
+      oldC = existing.pcConversation
+      convTimesDiffer =
+        (c.ccRemoteCreatedAt /= Nothing && c.ccRemoteCreatedAt /= oldC.ccRemoteCreatedAt)
+          || (c.ccRemoteUpdatedAt /= Nothing && c.ccRemoteUpdatedAt /= oldC.ccRemoteUpdatedAt)
+  when convTimesDiffer $
+    Tx.statement (existing.pcUid, c.ccRemoteCreatedAt, c.ccRemoteUpdatedAt) St.updateConversationRemoteTimesStmt
+  forM_ (zip existing.pcMessages nc.ncMessages) $ \(pm, nm) -> do
+    let m = nm.nmMessage
+        oldM = pm.pmMessage
+        msgTimesDiffer =
+          (m.cmRemoteCreatedAt /= Nothing && m.cmRemoteCreatedAt /= oldM.cmRemoteCreatedAt)
+            || (m.cmRemoteUpdatedAt /= Nothing && m.cmRemoteUpdatedAt /= oldM.cmRemoteUpdatedAt)
+    when msgTimesDiffer $
+      Tx.statement (pm.pmUid, m.cmRemoteCreatedAt, m.cmRemoteUpdatedAt) St.updateMessageRemoteTimesStmt
 
 insertNormalizedMessagesTx ::
   Int64 ->

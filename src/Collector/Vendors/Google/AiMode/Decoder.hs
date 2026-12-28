@@ -8,6 +8,7 @@ module Collector.Vendors.Google.AiMode.Decoder
   , hasAiModeHtmlSignature
   , decodeFrameHtml
   , extractCapturedTurns
+  , extractTurnRemoteTime
   , extractSidebarSources
   , renderSourcesMarkdown
   , capturedTurnsToMessages
@@ -55,7 +56,8 @@ import Collector.Vendors.Google.AiMode.Types
   , AiModeCapturedTurn (..)
   , AiModeSourceCard (..)
   )
-import Data.Aeson (eitherDecodeStrict, object, toJSON, (.=))
+import Data.Aeson (Result (..), Value (..), eitherDecodeStrict, fromJSON, object, toJSON, (.=))
+import Data.Foldable (toList)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.List (find, foldl')
@@ -65,7 +67,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Encoding.Error as TEE
 import Data.Time (UTCTime)
-import Data.Time.Format.ISO8601 (iso8601ParseM)
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Text.HTML.TagSoup (parseTags)
 
 -- | Derive a deterministic, stable vendor_thread_id for a Google Search AI Mode
@@ -255,18 +257,20 @@ parseHtmlToCapturedTurns isWire stamp fallbackPrompt html =
                 (_ : _) ->
                   let parsedSubs = map parseStandaloneSubtree subtrees
                    in case parsedSubs of
-                        [(mId, mPrompt, Nothing, srcs)] ->
+                        [(mId, mTime, mPrompt, Nothing, srcs)] ->
                           let (streamedAns, streamedSources) = extractStreamedWireContent roots roots
                               bestPrompt = firstNonEmptyText [mPrompt, extractReplyForPrompt roots, fallbackPrompt]
                               bestSources = if null srcs then streamedSources else srcs
-                           in [ AiModeCapturedTurn mId stamp bestPrompt streamedAns bestSources
+                              bestTime = firstJust mTime (extractTurnRemoteTime roots)
+                           in [ AiModeCapturedTurn mId stamp bestTime bestPrompt streamedAns bestSources
                               | isJust streamedAns || isJust bestPrompt
                               ]
-                        [(mId, mPrompt, Just ans, srcs)] ->
-                          [AiModeCapturedTurn mId stamp (firstNonEmptyText [mPrompt, fallbackPrompt]) (Just ans) srcs]
+                        [(mId, mTime, mPrompt, Just ans, srcs)] ->
+                          let bestTime = firstJust mTime (extractTurnRemoteTime roots)
+                           in [AiModeCapturedTurn mId stamp bestTime (firstNonEmptyText [mPrompt, fallbackPrompt]) (Just ans) srcs]
                         many ->
-                          [ AiModeCapturedTurn mId stamp mPrompt (Just ans) srcs
-                          | (mId, mPrompt, Just ans, srcs) <- many
+                          [ AiModeCapturedTurn mId stamp mTime mPrompt (Just ans) srcs
+                          | (mId, mTime, mPrompt, Just ans, srcs) <- many
                           ]
                 []
                   | isWire ->
@@ -274,7 +278,8 @@ parseHtmlToCapturedTurns isWire stamp fallbackPrompt html =
                        in case mAns of
                             Just ans ->
                               let prompt = firstNonEmptyText [extractReplyForPrompt roots, fallbackPrompt]
-                               in [AiModeCapturedTurn Nothing stamp prompt (Just ans) srcs]
+                                  mTime = extractTurnRemoteTime roots
+                               in [AiModeCapturedTurn Nothing stamp mTime prompt (Just ans) srcs]
                             Nothing -> []
                   | otherwise -> []
 
@@ -282,6 +287,10 @@ parseTurnNode :: Text -> HtmlNode -> Maybe AiModeCapturedTurn
 parseTurnNode stamp turnElem@(HtmlElem _ attrs kids) =
   let turnId = lookup "jsuid" attrs
       nonAssistantKids = filter (not . isAssistantSubtree) kids
+      remoteTime =
+        firstJust
+          (extractTurnRemoteTime nonAssistantKids)
+          (extractTurnRemoteTime [turnElem])
       userMd =
         firstNonEmptyText
           [ extractUserPrompt nonAssistantKids
@@ -298,6 +307,7 @@ parseTurnNode stamp turnElem@(HtmlElem _ attrs kids) =
             AiModeCapturedTurn
               { amctId = turnId
               , amctTimestamp = stamp
+              , amctRemoteTime = remoteTime
               , amctUser = userMd
               , amctAssistantBody = assistantMd
               , amctSources = srcs
@@ -305,11 +315,60 @@ parseTurnNode stamp turnElem@(HtmlElem _ attrs kids) =
         else Nothing
 parseTurnNode _ _ = Nothing
 
-parseStandaloneSubtree :: HtmlNode -> (Maybe Text, Maybe Text, Maybe Text, [AiModeSourceCard])
+parseStandaloneSubtree :: HtmlNode -> (Maybe Text, Maybe UTCTime, Maybe Text, Maybe Text, [AiModeSourceCard])
 parseStandaloneSubtree node@(HtmlElem _ attrs _) =
   let (mBody, srcs) = extractAssistantContent node
-   in (lookup "jsuid" attrs, extractReplyForPrompt [node], mBody, srcs)
-parseStandaloneSubtree _ = (Nothing, Nothing, Nothing, [])
+   in (lookup "jsuid" attrs, extractTurnRemoteTime [node], extractReplyForPrompt [node], mBody, srcs)
+parseStandaloneSubtree _ = (Nothing, Nothing, Nothing, Nothing, [])
+
+-- | Extract the original message creation UTCTime from Google Wiz hydration
+-- comments embedded in AI Mode turn DOMs, e.g.:
+-- @<!--TgQPHd|||kB0Yic|[[&quot;...&quot;,...,1798367067659]]-->@
+extractTurnRemoteTime :: [HtmlNode] -> Maybe UTCTime
+extractTurnRemoteTime nodes =
+  case mapMaybe commentToEpochMs (findAll isCommentNode nodes) of
+    (ms : _) -> Just (posixSecondsToUTCTime (fromIntegral ms / 1000))
+    [] -> Nothing
+  where
+    isCommentNode (HtmlElem "!--" _ _) = True
+    isCommentNode _ = False
+
+    commentToEpochMs :: HtmlNode -> Maybe Integer
+    commentToEpochMs (HtmlElem "!--" attrs _) = do
+      rawComment <- lookup "data-comment" attrs
+      let c = T.strip rawComment
+      if "TgQPHd" `T.isPrefixOf` c && "kB0Yic" `T.isInfixOf` c
+        then do
+          let (_, afterPipeBracket) = T.breakOn "|[" c
+          jsonPart <- T.stripPrefix "|" afterPipeBracket
+          let unescaped = decodeBasicHtmlEntities jsonPart
+          val <- either (const Nothing) Just (eitherDecodeStrict (TE.encodeUtf8 unescaped) :: Either String Value)
+          findEpochMsInValue val
+        else Nothing
+    commentToEpochMs _ = Nothing
+
+    decodeBasicHtmlEntities :: Text -> Text
+    decodeBasicHtmlEntities =
+      T.replace "&amp;" "&"
+        . T.replace "&lt;" "<"
+        . T.replace "&gt;" ">"
+        . T.replace "&#39;" "'"
+        . T.replace "&apos;" "'"
+        . T.replace "&quot;" "\""
+
+    -- Plausible Unix millisecond epoch range: 2020-01-01 to 2100-01-01
+    findEpochMsInValue :: Value -> Maybe Integer
+    findEpochMsInValue val =
+      case val of
+        Number _ ->
+          case (fromJSON val :: Result Integer) of
+            Success n | n >= 1577836800000 && n <= 4102444800000 -> Just n
+            _ -> Nothing
+        Array arr ->
+          case mapMaybe findEpochMsInValue (toList arr) of
+            (hit : _) -> Just hit
+            [] -> Nothing
+        _ -> Nothing
 
 extractUserPrompt :: [HtmlNode] -> Maybe Text
 extractUserPrompt nodes =
@@ -504,8 +563,7 @@ mergeSnapshotTurns = foldl' mergeOneFrame []
                )
     sameReplyContent _ _ = False
 
-    firstJust (Just x) _ = Just x
-    firstJust Nothing y = y
+
 
 mergeTurnPair :: AiModeCapturedTurn -> AiModeCapturedTurn -> AiModeCapturedTurn
 mergeTurnPair old new =
@@ -525,10 +583,15 @@ mergeTurnPair old new =
    in AiModeCapturedTurn
         { amctId = if isJust new.amctId then new.amctId else old.amctId
         , amctTimestamp = stamp
+        , amctRemoteTime = firstJust old.amctRemoteTime new.amctRemoteTime
         , amctUser = pickLonger old.amctUser new.amctUser
         , amctAssistantBody = bestAssistant
         , amctSources = bestSources
         }
+
+firstJust :: Maybe a -> Maybe a -> Maybe a
+firstJust (Just x) _ = Just x
+firstJust Nothing y = y
 
 -- | Project extracted AI Mode turns into Collector's unified non-alternating
 -- ordered message sequence. Preserves trailing unanswered user prompts as well
@@ -539,7 +602,7 @@ capturedTurnsToMessages turns =
   where
     projectTurn :: Int -> AiModeCapturedTurn -> [CanonicalMessage]
     projectTurn turnIdx ct =
-      let mbTs = parseOptionalIsoTime ct.amctTimestamp
+      let mbTs = ct.amctRemoteTime
           -- Google Wiz jsuid values are ephemeral per-render tokens; use deterministic turn index for stable cross-poll IDs.
           baseId = "turn-" <> T.pack (show turnIdx)
           userMsg =
@@ -596,11 +659,6 @@ capturedTurnsToMessages turns =
               _ -> []
        in userMsg <> assistantMsg
 
-parseOptionalIsoTime :: Text -> Maybe UTCTime
-parseOptionalIsoTime txt
-  | T.null (T.strip txt) = Nothing
-  | otherwise = iso8601ParseM (T.unpack (T.strip txt))
-
 -- | Decode a single thread's AI Mode frames into a 'CanonicalConversation'.
 decodeFramesToConversation ::
   Text -> -- vendor_thread_id
@@ -622,15 +680,15 @@ decodeFramesToConversation threadId sourceUrl fallbackTitle frames =
                           <> [fmap (T.take 120 . T.strip) (amctUser t) | t <- turns]
                       )
                   )
-              parsedTimes = mapMaybe (parseOptionalIsoTime . amfTs) frames
+              turnTimes = mapMaybe (.amctRemoteTime) turns
               mbFirstTs =
-                case parsedTimes of
-                  (t : _) -> Just t
+                case turnTimes of
                   [] -> Nothing
+                  ts -> Just (minimum ts)
               mbLastTs =
-                case reverse parsedTimes of
-                  (t : _) -> Just t
+                case turnTimes of
                   [] -> Nothing
+                  ts -> Just (maximum ts)
               mbLeafId =
                 case reverse msgs of
                   (m : _) -> m.cmVendorMsgId

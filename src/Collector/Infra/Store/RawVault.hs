@@ -11,6 +11,7 @@ module Collector.Infra.Store.RawVault
   , verifyFetchedBytes
   , archiveRawCapture
   , fetchArchivedRawBytes
+  , fetchRawBytes 
   ) where
 
 import Collector.Core.Hash
@@ -315,3 +316,12 @@ fetchArchivedRawBytes pool s3Conn rawUid = do
           pure $ case verifyFetchedBytes row bytes of
             Left integrityErr -> Left integrityErr
             Right () -> Right (row, bytes)
+
+
+-- | Download a raw archived capture from S3 by explicit bucket and object key.
+fetchRawBytes :: S3Conn -> Text -> Text -> IO (Either Text Bs.ByteString)
+fetchRawBytes s3Conn bucketName objectKey = do
+  eiBytes <- S3Ops.getBytes s3Conn objectKey
+  case eiBytes of
+    Left s3Err -> pure (Left (T.pack s3Err))
+    Right bytes -> pure (Right bytes)

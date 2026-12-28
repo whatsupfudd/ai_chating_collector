@@ -134,6 +134,14 @@ data Command =
   | QualifyOpenAiCmd QualifyOpenAiCliOpts
   | QualifyClaudeCmd QualifyClaudeCliOpts
   | QualifyOpsCmd QualifyOpsCliOpts
+  | FixGgAiTimingCmd FixGgAiTimingCliOpts
+  deriving stock (Show)
+
+data FixGgAiTimingCliOpts = FixGgAiTimingCliOpts {
+    accountFilterFGTO :: Maybe Text
+  , dryRunFGTO :: Bool
+  , limitFGTO :: Maybe Int
+  }
   deriving stock (Show)
 
 data QualifyOpsCliOpts = QualifyOpsCliOpts {
@@ -248,6 +256,7 @@ commandDefs =
       , ("qualify-openai", qualifyOpenAiOptsP, "Qualify OpenAI ChatGPT extraction, watermark skipping, and branch-switch archival.")
       , ("qualify-claude", qualifyClaudeOptsP, "Qualify Anthropic Claude extraction, ISO watermark skipping, and branch-switch archival.")
       , ("qualify-ops", qualifyOpsOptsP, "Qualify Linux background ops: Status API (/health, /accounts/status, /resume) & auth circuit breakers.")
+      , ("fix-ggai-timing", fixGgAiTimingOptsP, "Backfill Google AI Mode conversation & message remote timestamps from archived S3 raw captures.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -403,3 +412,11 @@ qualifyOpsOptsP =
     QualifyOpsCliOpts
       <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
       <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running live ops qualification.")
+
+fixGgAiTimingOptsP :: Parser Command
+fixGgAiTimingOptsP =
+  fmap FixGgAiTimingCmd $
+    FixGgAiTimingCliOpts
+      <$> optional (strOption (long "account" <> metavar "SEL" <> help "Restrict backfill to one google-aimode account (uid, UUID, vendor:label, or label)."))
+      <*> switch (long "dry-run" <> help "Scan S3 and report timestamp changes without modifying PostgreSQL.")
+      <*> optional (option auto (long "limit" <> metavar "N" <> help "Process at most N conversations (useful for spot-checking before a full backfill)."))

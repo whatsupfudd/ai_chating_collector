@@ -84,6 +84,7 @@ library
       Commands
       Commands.Account
       Commands.Daemon
+      Commands.FixGgAiTiming
       Commands.Help
       Commands.Qualify
       Commands.QualifyAiMode

@@ -41,6 +41,7 @@ module Collector.Infra.Store.Statements
   , selectConvMetaByUidStmt
   , insertConversationStmt
   , touchConversationSyncedStmt
+  , updateConversationRemoteTimesStmt
   , updateConversationHeaderStmt
   , insertConversationPreviousStmt
   , countConversationPreviousStmt
@@ -52,6 +53,7 @@ module Collector.Infra.Store.Statements
   , selectMessagesMetaByConvStmt
   , selectBlocksByConvStmt
   , insertMessageStmt
+  , updateMessageRemoteTimesStmt
   , insertMessageBlockStmt
   , deleteMessagesFromSeqStmt
   , insertMessagePreviousCoreStmt
@@ -683,6 +685,16 @@ touchConversationSyncedStmt =
     where uid = $1 :: int8
   |]
 
+updateConversationRemoteTimesStmt :: Statement (Int64, Maybe UTCTime, Maybe UTCTime) ()
+updateConversationRemoteTimesStmt =
+  [TH.resultlessStatement|
+    update chat.conversation
+    set
+      remote_created_at = coalesce($2 :: timestamptz?, remote_created_at),
+      remote_updated_at = coalesce($3 :: timestamptz?, remote_updated_at)
+    where uid = $1 :: int8
+  |]
+
 updateConversationHeaderStmt ::
   Statement
     (Int64, Text, Text, Maybe UTCTime, Maybe Text, ByteString, Int32, Value, Maybe Int64, UTCTime)
@@ -893,6 +905,16 @@ insertMessageStmt =
     returning
       uid :: int8,
       eid :: uuid
+  |]
+
+updateMessageRemoteTimesStmt :: Statement (Int64, Maybe UTCTime, Maybe UTCTime) ()
+updateMessageRemoteTimesStmt =
+  [TH.resultlessStatement|
+    update chat.message
+    set
+      remote_created_at = coalesce($2 :: timestamptz?, remote_created_at),
+      remote_updated_at = coalesce($3 :: timestamptz?, remote_updated_at)
+    where uid = $1 :: int8
   |]
 
 insertMessageBlockStmt ::

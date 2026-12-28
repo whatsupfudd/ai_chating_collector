@@ -12,6 +12,7 @@ module Commands  (
   , module Commands.QualifyOpenAi
   , module Commands.QualifyClaude
   , module Commands.QualifyOps
+  , module Commands.FixGgAiTiming
  )
 where
 
@@ -28,4 +29,5 @@ import Commands.QualifyAiMode
 import Commands.QualifyOpenAi
 import Commands.QualifyClaude
 import Commands.QualifyOps
+import Commands.FixGgAiTiming
 

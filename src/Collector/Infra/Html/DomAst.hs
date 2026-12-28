@@ -176,6 +176,9 @@ buildHtmlTree = go [] [] . stripRawTagBlocks ["script", "style", "noscript", "sv
     go roots stack (TagText txt : ts) =
       let (roots', stack') = addChild (HtmlText txt) roots stack
        in go roots' stack' ts
+    go roots stack (TagComment txt : ts) =
+      let (roots', stack') = addChild (HtmlElem "!--" [("data-comment", txt)] []) roots stack
+       in go roots' stack' ts
     go roots stack (_ : ts) = go roots stack ts
 
 hasClass :: Text -> [(Text, Text)] -> Bool
@@ -225,7 +228,7 @@ pruneNoise policy node =
 
 shouldPruneElem :: PrunePolicy -> Text -> [(Text, Text)] -> Bool
 shouldPruneElem policy tag attrs =
-  tag `elem` ["script", "style", "noscript", "svg", "button", "nav", "form", "input", "textarea"]
+  tag `elem` ["script", "style", "noscript", "svg", "button", "nav", "form", "input", "textarea", "!--"]
     || any (\k -> isJust (lookup k attrs)) policy.ppNoiseAttrs
     || any (\(k, v) -> attrEq k v attrs) policy.ppNoiseAttrPairs
     || hasHiddenStyle attrs

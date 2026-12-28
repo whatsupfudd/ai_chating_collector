@@ -12,6 +12,7 @@ module Collector.Vendors.Google.AiMode.Types
 import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:?), (.=))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Data.Time (UTCTime)
 import qualified Data.Text as T
 import GHC.Generics (Generic)
 
@@ -91,6 +92,7 @@ data AiModeSourceCard = AiModeSourceCard
 data AiModeCapturedTurn = AiModeCapturedTurn
   { amctId :: Maybe Text
   , amctTimestamp :: Text
+  , amctRemoteTime :: Maybe UTCTime
   , amctUser :: Maybe Text
   , amctAssistantBody :: Maybe Text
   , amctSources :: [AiModeSourceCard]
