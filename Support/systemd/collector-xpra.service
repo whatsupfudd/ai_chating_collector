@@ -1,0 +1,14 @@
+[Unit]
+Description=FUDD Collector Persistent Xpra Display (:10) with HTML5 Attach
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/xpra start :10 --bind-tcp=127.0.0.1:14500 --html=on --daemon=no --exit-with-children=no
+ExecStop=/usr/bin/xpra stop :10
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

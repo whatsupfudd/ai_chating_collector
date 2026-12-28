@@ -8,6 +8,9 @@ and this project adheres to the
 
 ## Unreleased
 
+## 0.1.6.0 - 2026-12-27
+- COL-WD06: Managed long-term Linux background operations (bounded exponential retry backoff, Linux /proc VmRSS watchdog & stale SingletonLock cleanup, rate-limited auth alert hooks, local Servant Status & Control HTTP API on /health /accounts/status /accounts/:sel/resume, systemd unit templates for Xpra + Chromium + collector-daemon, and live qualify-ops gate).
+
 ## 0.1.5.0 - 2026-12-27
 - COL-WD05: Anthropic Claude end-to-end incremental ingestion (organization & chat_conversations discovery, sentinel root UUID normalization, branched chat_messages tree linearizer, thinking/Artifact/tool/attachment block mapping, S3 CaptureClaudeJson archival, zero-navigation ISO updated_at skip, and live 3-pass qualify-claude gate).
 

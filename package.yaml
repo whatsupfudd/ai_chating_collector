@@ -1,5 +1,5 @@
 name:                collector
-version:             0.1.5.0
+version:             0.1.6.0
 github:              "hugdro/collector"
 license:             BSD3
 author:              "Hugo DesRosiers"
@@ -17,7 +17,11 @@ extra-source-files:
 - ci/integrate_03.hs
 - ci/integrate_04.hs
 - ci/integrate_05.hs
+- ci/integrate_06.hs
 - Support/001_chat_core.sql
+- Support/systemd/collector-xpra.service
+- Support/systemd/collector-chromium@.service
+- Support/systemd/collector-daemon.service
 - examples/config.yaml
 
 # Metadata used when publishing your package

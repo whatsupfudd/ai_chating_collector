@@ -390,6 +390,7 @@ tests = describe "COL-WD01: FUDD Config, STM CDP Engine & Daemon Loop" $ do
               , Fo.s3store = Just s3Opts
               , Fo.browser = Just brOpts
               , Fo.daemon = Just dmOpts
+              , Fo.ops = Nothing
               }
       rt <- Opt.mergeOptions cli fileOpts env
       rt.debug `shouldBe` 2

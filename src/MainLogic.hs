@@ -40,6 +40,7 @@ runWithOptions cliOptions fileOptions = do
             Opt.QualifyAiModeCmd qaOpts -> Cmd.qualifyAiModeCmd qaOpts
             Opt.QualifyOpenAiCmd qoOpts -> Cmd.qualifyOpenAiCmd qoOpts
             Opt.QualifyClaudeCmd qclOpts -> Cmd.qualifyClaudeCmd qclOpts
+            Opt.QualifyOpsCmd qopOpts -> Cmd.qualifyOpsCmd qopOpts
       rtOptions <- Opt.mergeOptions cliOptions fileOptions envOptions
       result <- cmdExecutor rtOptions
       -- TODO: return a properly kind of conclusion.

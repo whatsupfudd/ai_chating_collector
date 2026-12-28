@@ -94,6 +94,17 @@ data DaemonOpts = DaemonOpts {
   }
   deriving stock (Show, Generic)
 
+data OpsOpts = OpsOpts {
+    statusApiEnabled :: Maybe Bool
+  , alertCmd :: Maybe FilePath
+  , alertCooldownSec :: Maybe Int
+  , maxRetryAttempts :: Maybe Int
+  , retryBaseDelayMs :: Maybe Int
+  , rssLimitMb :: Maybe Int
+  , operatorLockFile :: Maybe FilePath
+  }
+  deriving stock (Show, Generic)
+
 data FileOptions = FileOptions {
   debug :: Maybe Int
   , primaryLocale :: Maybe String
@@ -104,6 +115,7 @@ data FileOptions = FileOptions {
   , s3store :: Maybe S3Options
   , browser :: Maybe BrowserOpts
   , daemon :: Maybe DaemonOpts
+  , ops :: Maybe OpsOpts
  }
  deriving stock (Show, Generic)
 
@@ -138,6 +150,7 @@ defaultFileOptions =
     , s3store = Nothing
     , browser = Nothing
     , daemon = Nothing
+    , ops = Nothing
     }
 
 defaultConfName :: FilePath
@@ -163,6 +176,7 @@ instance Aes.FromJSON S3Options
 instance Aes.FromJSON BrowserOpts
 instance Aes.FromJSON ProbeTargetOpts
 instance Aes.FromJSON DaemonOpts
+instance Aes.FromJSON OpsOpts
 
 parseFileOptions :: FilePath -> IO (Either String FileOptions)
 parseFileOptions filePath =

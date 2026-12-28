@@ -1,0 +1,16 @@
+[Unit]
+Description=FUDD Collector Headed Chromium Profile Instance (CDP port %i)
+After=collector-xpra.service network-online.target
+Requires=collector-xpra.service
+
+[Service]
+Type=simple
+Environment=DISPLAY=:10
+ExecStartPre=/bin/sh -c 'mkdir -p %h/.fudd/collector/profiles/port-%i && rm -f %h/.fudd/collector/profiles/port-%i/SingletonLock %h/.fudd/collector/profiles/port-%i/SingletonCookie %h/.fudd/collector/profiles/port-%i/SingletonSocket'
+ExecStart=/usr/bin/chromium --remote-debugging-port=%i --remote-allow-origins=* --user-data-dir=%h/.fudd/collector/profiles/port-%i --no-first-run --no-default-browser-check --window-size=1440,900 about:blank
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

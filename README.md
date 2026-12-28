@@ -1,6 +1,6 @@
 # collector
 
-**Development increment: COL-WD05 — Anthropic Claude end-to-end incremental ingestion (0.1.5.0).**
+**Development increment: COL-WD06 — Managed long-term Linux background operations (0.1.6.0).**
 
 Continuous AI chat conversation collector built on the FUDD application scaffold.
 
@@ -54,4 +54,9 @@ Continuous AI chat conversation collector built on the FUDD application scaffold
    stack exec -- collector -c examples/config.yaml qualify-claude --apply-schema
    ```
 
-See [docs/COL-WD01.md](docs/COL-WD01.md) through [docs/COL-WD05.md](docs/COL-WD05.md) for architecture and validation details.
+10. Qualify the Status/Control HTTP API & auth circuit-breaker resume flow and deploy Linux `systemd` units:
+   ```bash
+   stack exec -- collector -c examples/config.yaml qualify-ops --apply-schema
+   ```
+
+See [docs/COL-WD01.md](docs/COL-WD01.md) through [docs/COL-WD06.md](docs/COL-WD06.md) and [docs/OPERATIONS.md](docs/OPERATIONS.md) for architecture and Linux operations runbook.

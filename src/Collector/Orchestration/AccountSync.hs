@@ -6,10 +6,11 @@ module Collector.Orchestration.AccountSync
   , syncRegisteredAccount
   , syncAccountsBatch
   , runDbDaemonLoop
+  , runDbDaemonLoopManaged
   , renderAccountSyncSummary
   ) where
 
-import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..))
+import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), OpsConfig (..), defaultOpsConf)
 import Collector.Core.Model
   ( AccountAuthState (..)
   , BlockKind (..)
@@ -47,7 +48,10 @@ import Collector.Infra.Store.RawVault
   , archiveRawCapture
   , serializeBundleNdjson
   )
+import Collector.Infra.Ops.Alerts (AlertState, notifyAuthAlert)
+import Collector.Infra.Ops.Retry (RetryPolicy (..), defaultRetryPolicy, retryWithBackoff)
 import Collector.Infra.Store.SchemaSpec (verifyCatalogSnapshot)
+import Control.Concurrent.STM (atomically, modifyTVar')
 import S3.Types (S3Conn (..))
 import Collector.Infra.Store.Types
   ( SyncRunCounts (..)
@@ -397,7 +401,21 @@ runDbDaemonLoop ::
   (VendorId -> VendorDriver) ->
   Maybe Text ->
   IO ()
-runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg resolveDriver mbSelector = do
+runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg resolveDriver mbSelector =
+  runDbDaemonLoopManaged handle pool browserCfg mbS3Conn daemonCfg defaultOpsConf Nothing resolveDriver mbSelector
+
+runDbDaemonLoopManaged ::
+  DaemonHandle ->
+  Pool ->
+  BrowserConfig ->
+  Maybe S3Conn ->
+  DaemonConfig ->
+  OpsConfig ->
+  Maybe AlertState ->
+  (VendorId -> VendorDriver) ->
+  Maybe Text ->
+  IO ()
+runDbDaemonLoopManaged handle pool browserCfg mbS3Conn daemonCfg opsCfg mbAlertState resolveDriver mbSelector = do
   hSetBuffering stdout LineBuffering
   putStrLn $
     "@[Daemon/DB] starting PostgreSQL account-driven loop (s3="
@@ -419,16 +437,26 @@ runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg resolveDriver mbSelect
         then putStrLn "@[Daemon/DB] stopped cleanly."
         else do
           let onlyDue = isNothing mbSelector
+          let retryPol =
+                defaultRetryPolicy
+                  { rpMaxAttempts = max 1 opsCfg.maxRetryAttemptsOC
+                  , rpBaseDelayMs = max 100 opsCfg.retryBaseDelayMsOC
+                  }
+              sleepRetry ms = do
+                _ <- sleepInterruptibleMs handle.shutdownVarDH ms
+                pure ()
           eiSummaries <-
-            syncAccountsBatch
-              handle
-              pool
-              browserCfg
-              mbS3Conn
-              daemonCfg.threadPacingMsDC
-              resolveDriver
-              mbSelector
-              onlyDue
+            retryWithBackoff retryPol (const True) sleepRetry $
+              syncAccountsBatch
+                handle
+                pool
+                browserCfg
+                mbS3Conn
+                daemonCfg.threadPacingMsDC
+                resolveDriver
+                mbSelector
+                onlyDue
+          atomically (modifyTVar' handle.completedCyclesVarDH (+ 1))
           case eiSummaries of
             Left err ->
               putStrLn $ "@[Daemon/DB] cycle #" <> show cycleIdx <> " error: " <> T.unpack err
@@ -442,6 +470,27 @@ runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg resolveDriver mbSelect
                   <> show (length summaries)
                   <> " account(s):"
               mapM_ (putStrLn . T.unpack . ("  " <>) . renderAccountSyncSummary) summaries
+              case mbAlertState of
+                Nothing -> pure ()
+                Just alertSt ->
+                  mapM_
+                    ( \s ->
+                        case s of
+                          AccountSyncFailed acct reason
+                            | "AUTH REQUIRED:" `T.isPrefixOf` reason -> do
+                                _ <-
+                                  notifyAuthAlert
+                                    alertSt
+                                    opsCfg.alertCmdOC
+                                    opsCfg.alertCooldownSecOC
+                                    acct.carUid
+                                    (vendorSlug acct.carVendor)
+                                    acct.carLabel
+                                    reason
+                                pure ()
+                          _ -> pure ()
+                    )
+                    summaries
           if reachedMax (cycleIdx + 1)
             then putStrLn $ "@[Daemon/DB] completed requested " <> show cycleIdx <> " cycle(s)."
             else do

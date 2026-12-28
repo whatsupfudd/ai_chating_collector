@@ -540,7 +540,8 @@ capturedTurnsToMessages turns =
     projectTurn :: Int -> AiModeCapturedTurn -> [CanonicalMessage]
     projectTurn turnIdx ct =
       let mbTs = parseOptionalIsoTime ct.amctTimestamp
-          baseId = fromMaybe ("turn-" <> T.pack (show turnIdx)) ct.amctId
+          -- Google Wiz jsuid values are ephemeral per-render tokens; use deterministic turn index for stable cross-poll IDs.
+          baseId = "turn-" <> T.pack (show turnIdx)
           userMsg =
             case ct.amctUser of
               Just u | not (T.null (T.strip u)) ->

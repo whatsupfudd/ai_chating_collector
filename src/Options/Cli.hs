@@ -30,6 +30,7 @@ data DaemonCliOpts = DaemonCliOpts {
   , autoLaunchDCO :: Bool
   , fromDbDCO :: Bool
   , accountFilterDCO :: Maybe Text
+  , serveStatusDCO :: Bool
   }
   deriving stock (Show)
 
@@ -132,6 +133,13 @@ data Command =
   | QualifyAiModeCmd QualifyAiModeCliOpts
   | QualifyOpenAiCmd QualifyOpenAiCliOpts
   | QualifyClaudeCmd QualifyClaudeCliOpts
+  | QualifyOpsCmd QualifyOpsCliOpts
+  deriving stock (Show)
+
+data QualifyOpsCliOpts = QualifyOpsCliOpts {
+    sqlFileQOO :: FilePath
+  , applySchemaQOO :: Bool
+  }
   deriving stock (Show)
 
 data QualifyClaudeCliOpts = QualifyClaudeCliOpts {
@@ -239,6 +247,7 @@ commandDefs =
       , ("qualify-aimode", qualifyAiModeOptsP, "Qualify Google Search AI Mode extraction, S3 archival, and incremental updates.")
       , ("qualify-openai", qualifyOpenAiOptsP, "Qualify OpenAI ChatGPT extraction, watermark skipping, and branch-switch archival.")
       , ("qualify-claude", qualifyClaudeOptsP, "Qualify Anthropic Claude extraction, ISO watermark skipping, and branch-switch archival.")
+      , ("qualify-ops", qualifyOpsOptsP, "Qualify Linux background ops: Status API (/health, /accounts/status, /resume) & auth circuit breakers.")
       ]
     (headArray, tailArray) = case cmdArray of
       aHead : aTail -> (aHead, aTail)
@@ -260,6 +269,7 @@ daemonOptsP =
       <*> switch (long "auto-launch" <> help "Spawn Chromium automatically if local CDP port is not listening.")
       <*> switch (long "from-db" <> help "Poll due accounts registered in PostgreSQL chat.account.")
       <*> optional (strOption (long "account" <> metavar "SEL" <> help "Restrict DB polling to one account (uid, UUID, vendor:label, or label)."))
+      <*> switch (long "serve-status" <> help "Expose the local Status & Control HTTP API alongside the DB daemon loop.")
 
 syncOnceOptsP :: Parser Command
 syncOnceOptsP =
@@ -386,3 +396,10 @@ qualifyClaudeOptsP =
       <*> optional (strOption (long "fixture-host" <> metavar "HOST" <> help "Host_A IP/hostname advertised to remote Chromium on Host_B."))
       <*> optional (strOption (long "fixture-bind" <> metavar "ADDR" <> help "Local interface address for Host_A fixture server (e.g. 0.0.0.0)."))
       <*> optional (option auto (long "fixture-port" <> metavar "PORT" <> help "Deterministic TCP port for Host_A fixture server (for firewalls or ssh -R)."))
+
+qualifyOpsOptsP :: Parser Command
+qualifyOpsOptsP =
+  fmap QualifyOpsCmd $
+    QualifyOpsCliOpts
+      <$> strOption (long "sql-file" <> value "Support/001_chat_core.sql" <> showDefault <> metavar "SQLFILE" <> help "Path to Support/001_chat_core.sql when --apply-schema is used.")
+      <*> switch (long "apply-schema" <> help "Apply Support/001_chat_core.sql idempotently before running live ops qualification.")

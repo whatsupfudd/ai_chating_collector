@@ -7,6 +7,7 @@ import qualified Wd02d
 import qualified Wd03
 import qualified Wd04
 import qualified Wd05
+import qualified Wd06
 
 main :: IO ()
 main = hspec $ do
@@ -18,3 +19,4 @@ main = hspec $ do
   Wd03.tests
   Wd04.tests
   Wd05.tests
+  Wd06.tests

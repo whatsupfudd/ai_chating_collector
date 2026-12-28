@@ -6,8 +6,10 @@ module Collector.Core.Config
   ( ProbeTargetConfig (..)
   , BrowserConfig (..)
   , DaemonConfig (..)
+  , OpsConfig (..)
   , defaultBrowserConf
   , defaultDaemonConf
+  , defaultOpsConf
   , toAccountTarget
   , withTargetEndpoint
   , withTargetPort
@@ -59,6 +61,30 @@ data DaemonConfig = DaemonConfig
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
+
+data OpsConfig = OpsConfig
+  { statusApiEnabledOC :: Bool
+  , alertCmdOC :: Maybe FilePath
+  , alertCooldownSecOC :: Int
+  , maxRetryAttemptsOC :: Int
+  , retryBaseDelayMsOC :: Int
+  , rssLimitMbOC :: Maybe Int
+  , operatorLockFileOC :: Maybe FilePath
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToJSON)
+
+defaultOpsConf :: OpsConfig
+defaultOpsConf =
+  OpsConfig
+    { statusApiEnabledOC = False
+    , alertCmdOC = Nothing
+    , alertCooldownSecOC = 1800
+    , maxRetryAttemptsOC = 3
+    , retryBaseDelayMsOC = 1000
+    , rssLimitMbOC = Nothing
+    , operatorLockFileOC = Nothing
+    }
 
 defaultBrowserConf :: FilePath -> BrowserConfig
 defaultBrowserConf homeDir =

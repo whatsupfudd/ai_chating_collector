@@ -6,7 +6,7 @@ import Data.Text (Text)
 import HttpSup.CorsPolicy (CORSConfig, defaultCorsPolicy)
 import DB.Connect (PgDbConfig (..), defaultPgDbConf)
 import S3.Types (S3Config (..), defaultS3Conf)
-import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), defaultBrowserConf, defaultDaemonConf)
+import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), OpsConfig (..), defaultBrowserConf, defaultDaemonConf, defaultOpsConf)
 
 
 data RunOptions = RunOptions {
@@ -19,6 +19,7 @@ data RunOptions = RunOptions {
     , s3store :: Maybe S3Config
     , browserConf :: BrowserConfig
     , daemonConf :: DaemonConfig
+    , opsConf :: OpsConfig
   }
   deriving (Show)
 
@@ -34,4 +35,5 @@ defaultRun homeDir server port =
     , s3store = Nothing
     , browserConf = defaultBrowserConf homeDir
     , daemonConf = defaultDaemonConf
+    , opsConf = defaultOpsConf
   }

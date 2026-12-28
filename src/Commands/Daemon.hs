@@ -2,9 +2,12 @@ module Commands.Daemon
   ( daemonCmd
   ) where
 
-import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), toAccountTarget)
+import Collector.Core.Config (BrowserConfig (..), DaemonConfig (..), OpsConfig (..), toAccountTarget)
 import Collector.Infra.Browser.Launcher (withManagedBrowser)
-import Collector.Orchestration.AccountSync (runDbDaemonLoop)
+import Collector.Infra.Ops.Alerts (newAlertState)
+import Collector.Orchestration.AccountSync (runDbDaemonLoopManaged)
+import Collector.Orchestration.StatusApi (pgStatusBackend, withStatusServer)
+import Data.Time (getCurrentTime)
 import Collector.Orchestration.DaemonLoop
   ( installSignalHandlers
   , newDaemonHandle
@@ -41,11 +44,29 @@ daemonCmd cliOpts rtOpts = do
   handle <- newDaemonHandle
   installSignalHandlers handle
   let mbS3Conn = fmap S3Ops.makeS3Conn rtOpts.s3store
+      serveStatus = cliOpts.serveStatusDCO || rtOpts.opsConf.statusApiEnabledOC
   if cliOpts.fromDbDCO
-    then
+    then do
+      startedAt <- getCurrentTime
+      alertState <- newAlertState
       Mc.runContT (Dbc.startPg rtOpts.pgDbConf) $ \pool ->
-        withManagedBrowser browserCfg $
-          runDbDaemonLoop handle pool browserCfg mbS3Conn daemonCfg driverForVendor cliOpts.accountFilterDCO
+        let runLoop =
+              withManagedBrowser browserCfg $
+                runDbDaemonLoopManaged
+                  handle
+                  pool
+                  browserCfg
+                  mbS3Conn
+                  daemonCfg
+                  rtOpts.opsConf
+                  (Just alertState)
+                  driverForVendor
+                  cliOpts.accountFilterDCO
+         in if serveStatus
+              then
+                let backend = pgStatusBackend startedAt handle pool mbS3Conn alertState
+                 in withStatusServer rtOpts.serverPort rtOpts.corsPolicy backend runLoop
+              else runLoop
     else do
       when (null targets) $
         putStrLn "@[daemonCmd] note: no targets configured under 'daemon.targets' in config.yaml; polling browser health only."

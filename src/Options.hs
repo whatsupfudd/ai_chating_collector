@@ -28,7 +28,7 @@ import qualified Options.Cli as Cl (CliOptions (..), EnvOptions (..))
 import qualified Options.ConfFile as Fo
 import qualified Options.Runtime as Rt (RunOptions (..), defaultRun, PgDbConfig (..), defaultPgDbConf)
 import qualified S3.Types as S3t (S3Config (..), defaultS3Conf)
-import qualified Collector.Core.Config as Cfg (BrowserConfig (..), DaemonConfig (..), ProbeTargetConfig (..))
+import qualified Collector.Core.Config as Cfg (BrowserConfig (..), DaemonConfig (..), OpsConfig (..), ProbeTargetConfig (..))
 import Collector.Core.Types (VendorId (..), parseVendorId)
 
 
@@ -39,6 +39,7 @@ type PgDbOptIOSt = StateT Rt.PgDbConfig (StateT Rt.RunOptions IO) ConfError
 type S3OptIOSt = StateT S3t.S3Config (StateT Rt.RunOptions IO) ConfError
 type BrowserOptIOSt = StateT Cfg.BrowserConfig (StateT Rt.RunOptions IO) ConfError
 type DaemonOptIOSt = StateT Cfg.DaemonConfig (StateT Rt.RunOptions IO) ConfError
+type OpsOptIOSt = StateT Cfg.OpsConfig (StateT Rt.RunOptions IO) ConfError
 
 
 mconf :: MonadState s m => Maybe t -> (t -> s -> s) -> m ()
@@ -83,6 +84,7 @@ mergeOptions cli file env = do
     curSt <- get
     innerConf (\nVal s -> s { Rt.browserConf = nVal }) parseBrowser curSt.browserConf file.browser
     innerConf (\nVal s -> s { Rt.daemonConf = nVal }) parseDaemon curSt.daemonConf file.daemon
+    innerConf (\nVal s -> s { Rt.opsConf = nVal }) parseOps curSt.opsConf file.ops
     pure $ Right ()
 
   parsePgDb :: Fo.PgDbOpts -> PgDbOptIOSt
@@ -164,6 +166,17 @@ mergeOptions cli file env = do
     mconf dmo.maxCycles $ \nVal s -> s { Cfg.maxCyclesDC = Just nVal }
     mconf dmo.targets $ \rawTargets s ->
       s { Cfg.targetsDC = zipWith toProbeTarget [1 :: Int ..] rawTargets }
+    pure $ Right ()
+
+  parseOps :: Fo.OpsOpts -> OpsOptIOSt
+  parseOps oo = do
+    mconf oo.statusApiEnabled $ \nVal s -> s { Cfg.statusApiEnabledOC = nVal }
+    _ <- resolveValue oo.alertCmd $ \nVal s -> s { Cfg.alertCmdOC = Just nVal }
+    mconf oo.alertCooldownSec $ \nVal s -> s { Cfg.alertCooldownSecOC = nVal }
+    mconf oo.maxRetryAttempts $ \nVal s -> s { Cfg.maxRetryAttemptsOC = nVal }
+    mconf oo.retryBaseDelayMs $ \nVal s -> s { Cfg.retryBaseDelayMsOC = nVal }
+    mconf oo.rssLimitMb $ \nVal s -> s { Cfg.rssLimitMbOC = Just nVal }
+    _ <- resolveValue oo.operatorLockFile $ \nVal s -> s { Cfg.operatorLockFileOC = Just nVal }
     pure $ Right ()
 
   toProbeTarget :: Int -> Fo.ProbeTargetOpts -> Cfg.ProbeTargetConfig

@@ -11,6 +11,7 @@ module Commands  (
   , module Commands.QualifyAiMode
   , module Commands.QualifyOpenAi
   , module Commands.QualifyClaude
+  , module Commands.QualifyOps
  )
 where
 
@@ -26,4 +27,5 @@ import Commands.QualifyStorage
 import Commands.QualifyAiMode
 import Commands.QualifyOpenAi
 import Commands.QualifyClaude
+import Commands.QualifyOps
 
